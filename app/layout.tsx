@@ -1,10 +1,21 @@
 import type { Metadata } from 'next'
-import { Geist, Geist_Mono } from 'next/font/google'
+import localFont from 'next/font/local'
+import { Space_Grotesk, Inter } from 'next/font/google'
 import { Web3Provider } from '@/components/providers/Web3Provider'
 import './globals.css'
 
-const geistSans = Geist({ variable: '--font-geist-sans', subsets: ['latin'] })
-const geistMono = Geist_Mono({ variable: '--font-geist-mono', subsets: ['latin'] })
+const spaceGrotesk = Space_Grotesk({
+  subsets: ['latin'],
+  weight: ['300', '400', '500', '600', '700'],
+  variable: '--font-space-grotesk',
+  display: 'swap',
+})
+const inter = Inter({ subsets: ['latin'], variable: '--font-inter', display: 'swap' })
+const geistMono = localFont({
+  src: './fonts/GeistMonoVF.woff',
+  variable: '--font-geist-mono',
+  weight: '100 900',
+})
 
 export const metadata: Metadata = {
   title:       'Zynex P2P — Exchange descentralizado Colombia',
@@ -13,8 +24,8 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="es" className={`${geistSans.variable} ${geistMono.variable} h-full`}>
-      <body className="min-h-full bg-[#0a0a0a] text-white antialiased">
+    <html lang="es" className={`${spaceGrotesk.variable} ${inter.variable} ${geistMono.variable} h-full antialiased`}>
+      <body className="min-h-full bg-white font-sans text-ink">
         <Web3Provider>{children}</Web3Provider>
       </body>
     </html>
