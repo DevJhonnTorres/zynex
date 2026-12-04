@@ -58,17 +58,17 @@ export function OrderBook() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center py-20">
-        <div className="font-mono text-[11px] text-white/20 tracking-[2px]">CARGANDO ÓRDENES...</div>
+      <div className="flex items-center justify-center border border-line bg-surface py-20">
+        <div className="font-mono text-[12px] uppercase tracking-[0.25em] text-label">CARGANDO ÓRDENES...</div>
       </div>
     )
   }
 
   if (ordenes.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center py-24 text-center">
-        <div className="font-mono text-[10px] tracking-[3px] text-white/20 mb-3">SIN ÓRDENES</div>
-        <p className="text-[13px] text-white/30">Crea la primera orden usando el panel de la derecha</p>
+      <div className="flex flex-col items-center justify-center border border-line bg-surface py-20 text-center">
+        <div className="mb-3 font-mono text-[12px] uppercase tracking-[0.25em] text-label">SIN ÓRDENES</div>
+        <p className="text-[15px] text-muted">Crea la primera orden usando el panel de la derecha</p>
       </div>
     )
   }

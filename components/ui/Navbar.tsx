@@ -4,6 +4,7 @@ import { useReadContract }  from 'wagmi'
 import { baseSepolia }      from 'wagmi/chains'
 import { CONTRACTS, USDT_ABI, formatUSDT } from '@/lib/contracts'
 import { useAccount }       from 'wagmi'
+import { Wordmark }         from './Wordmark'
 
 export function Navbar() {
   const { address } = useAccount()
@@ -18,22 +19,20 @@ export function Navbar() {
   })
 
   return (
-    <header className="border-b border-white/5 bg-[#0d0d0d]">
-      <div className="max-w-[1400px] mx-auto px-6 h-14 flex items-center justify-between">
-        <div className="flex items-center gap-6">
-          <span className="font-mono text-[13px] font-bold tracking-[3px] text-white">
-            ZYNEX <span className="text-[#FF6A00]">P2P</span>
-          </span>
-          <span className="font-mono text-[9px] tracking-[2px] text-white/20 border border-white/10 px-2 py-0.5">
-            BASE SEPOLIA
+    <header className="sticky top-0 z-50 border-b border-line bg-white">
+      <div className="mx-auto flex h-[84px] max-w-[1200px] items-center justify-between gap-3 px-5 md:px-12">
+        <div className="flex items-center gap-5">
+          <Wordmark />
+          <span className="hidden border border-line px-2.5 py-1.5 font-mono text-[12px] uppercase leading-none tracking-[0.2em] text-label sm:inline-block">
+            Base Sepolia
           </span>
         </div>
 
         <div className="flex items-center gap-4">
           {address && balance !== undefined && (
-            <div className="font-mono text-[11px] text-white/40">
-              <span className="text-white/20">USDT </span>
-              <span className="text-white/70">{formatUSDT(balance)}</span>
+            <div className="hidden font-mono text-[13px] text-label sm:block">
+              <span className="uppercase tracking-[0.2em]">USDT </span>
+              <span className="text-ink">{formatUSDT(balance)}</span>
             </div>
           )}
           <ConnectButton

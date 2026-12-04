@@ -24,7 +24,7 @@ export function MintUsdt() {
     <button
       onClick={mintear}
       disabled={isPending}
-      className="font-mono text-[10px] tracking-[2px] text-white/20 hover:text-[#FF6A00]/60 transition-colors disabled:opacity-40"
+      className="font-mono text-[12px] uppercase tracking-[0.2em] text-ink underline-offset-4 transition-colors duration-200 hover:text-blue hover:underline disabled:opacity-40"
     >
       {isPending ? 'MINTEANDO...' : '+ 1000 USDT (testnet)'}
     </button>
