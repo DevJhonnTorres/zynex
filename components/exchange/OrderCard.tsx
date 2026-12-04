@@ -1,6 +1,16 @@
 'use client'
 import { useReadContracts, useWriteContract, useAccount } from 'wagmi'
+import { ClockIcon } from '@primer/octicons-react'
 import { INSTANCE_ABI, ESTADO_LABELS, formatUSDT, shortAddr } from '@/lib/contracts'
+
+const ESTADO_STYLE: Record<number, { color: string; borderColor: string }> = {
+  0: { color: '#6b6b6b', borderColor: '#e4e4e4' },
+  1: { color: '#16a34a', borderColor: '#16a34a' },
+  2: { color: '#1e3a8a', borderColor: '#1e3a8a' },
+  3: { color: '#b91c1c', borderColor: '#b91c1c' },
+  4: { color: '#0a0a0a', borderColor: '#0a0a0a' },
+  5: { color: '#6b6b6b', borderColor: '#6b6b6b' },
+}
 
 interface Props {
   address: `0x${string}`
@@ -37,40 +47,41 @@ export function OrderCard({ address: instancia, vendedor, comprador, monto, dead
   }
 
   return (
-    <div className="border border-white/6 bg-[#0f0f0f] p-5 hover:border-white/12 transition-colors">
+    <div className="card-lift border border-line bg-white p-6">
       <div className="flex items-start justify-between mb-4">
         <div>
-          <div className="font-mono text-[9px] tracking-[2px] text-white/20 mb-1">ORDEN</div>
-          <div className="font-mono text-[10px] text-white/40">{shortAddr(instancia)}</div>
+          <div className="mb-1 font-mono text-[12px] uppercase tracking-[0.2em] text-label">Orden</div>
+          <div className="font-mono text-[13px] text-ink">{shortAddr(instancia)}</div>
         </div>
         {info && (
           <span
-            className="font-mono text-[9px] tracking-[1px] px-2 py-1 border"
-            style={{ color: info.color, borderColor: `${info.color}30` }}
+            className="border px-2.5 py-1.5 font-mono text-[12px] leading-none tracking-[0.1em]"
+            style={ESTADO_STYLE[estado as number]}
           >
             {info.label.toUpperCase()}
           </span>
         )}
       </div>
 
-      <div className="text-[22px] font-bold text-white mb-4">
-        {formatUSDT(monto)} <span className="text-[14px] text-white/30 font-normal">USDT</span>
+      <div className="mb-4 font-display text-[30px] font-medium tracking-[-0.03em] text-ink">
+        {formatUSDT(monto)} <span className="font-sans text-[15px] font-normal text-label">USDT</span>
       </div>
 
       <div className="grid grid-cols-2 gap-3 mb-4">
         <div>
-          <div className="font-mono text-[9px] tracking-[2px] text-white/20 mb-1">VENDEDOR</div>
-          <div className="font-mono text-[11px] text-white/60">{shortAddr(vendedor)}</div>
+          <div className="mb-1 font-mono text-[12px] uppercase tracking-[0.2em] text-label">Vendedor</div>
+          <div className="font-mono text-[13px] text-ink">{shortAddr(vendedor)}</div>
         </div>
         <div>
-          <div className="font-mono text-[9px] tracking-[2px] text-white/20 mb-1">COMPRADOR</div>
-          <div className="font-mono text-[11px] text-white/60">{shortAddr(comprador)}</div>
+          <div className="mb-1 font-mono text-[12px] uppercase tracking-[0.2em] text-label">Comprador</div>
+          <div className="font-mono text-[13px] text-ink">{shortAddr(comprador)}</div>
         </div>
       </div>
 
       {estado === 1 && minLeft > 0 && (
-        <div className="font-mono text-[10px] text-[#FF6A00]/60 mb-4">
-          ⏱ {minLeft} min restantes
+        <div className="mb-4 flex items-center gap-2 font-mono text-[13px] text-muted">
+          <ClockIcon size={14} />
+          {minLeft} min restantes
         </div>
       )}
 
@@ -79,7 +90,7 @@ export function OrderCard({ address: instancia, vendedor, comprador, monto, dead
           {isVendedor && (
             <button
               onClick={liberar}
-              className="flex-1 bg-green-500/10 hover:bg-green-500/20 border border-green-500/20 text-green-400 font-mono text-[10px] tracking-[1px] py-2 transition-colors"
+              className="flex-1 border border-ink bg-ink py-2.5 font-mono text-[12px] tracking-[0.2em] text-white transition-colors duration-200 hover:bg-[#262626]"
             >
               LIBERAR
             </button>
@@ -87,7 +98,7 @@ export function OrderCard({ address: instancia, vendedor, comprador, monto, dead
           {(isVendedor || isComprador) && (
             <button
               onClick={disputar}
-              className="flex-1 bg-yellow-500/10 hover:bg-yellow-500/20 border border-yellow-500/20 text-yellow-400 font-mono text-[10px] tracking-[1px] py-2 transition-colors"
+              className="flex-1 border border-ink bg-white py-2.5 font-mono text-[12px] tracking-[0.2em] text-ink transition-colors duration-200 hover:bg-ink hover:text-white"
             >
               DISPUTAR
             </button>

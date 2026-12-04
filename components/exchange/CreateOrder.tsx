@@ -102,23 +102,23 @@ export function CreateOrder() {
   const montoComprador = montoWei > 0n ? montoWei - fee : 0n
 
   return (
-    <div className="border border-white/8 bg-[#0f0f0f] p-6">
-      <div className="font-mono text-[9px] tracking-[3px] text-[#FF6A00]/60 mb-5">VENDER USDT</div>
+    <div className="border border-line bg-white p-6">
+      <div className="mb-5 font-mono text-[12px] uppercase tracking-[0.25em] text-label">VENDER USDT</div>
 
       <div className="space-y-4">
         <div>
-          <label className="block font-mono text-[10px] tracking-[2px] text-white/30 mb-2">COMPRADOR</label>
+          <label className="mb-2 block font-mono text-[12px] uppercase tracking-[0.2em] text-label">COMPRADOR</label>
           <input
             type="text"
             placeholder="0x..."
             value={comprador}
             onChange={e => setComprador(e.target.value)}
-            className="w-full bg-black border border-white/10 text-white text-[13px] font-mono px-3 py-2.5 focus:outline-none focus:border-[#FF6A00]/40 placeholder-white/20"
+            className="w-full rounded-none border border-line bg-white px-3 py-3 font-mono text-[14px] text-ink placeholder:text-dim focus:border-ink focus:outline-none"
           />
         </div>
 
         <div>
-          <label className="block font-mono text-[10px] tracking-[2px] text-white/30 mb-2">MONTO USDT</label>
+          <label className="mb-2 block font-mono text-[12px] uppercase tracking-[0.2em] text-label">MONTO USDT</label>
           <input
             type="number"
             placeholder="100.00"
@@ -126,16 +126,16 @@ export function CreateOrder() {
             onChange={e => setMonto(e.target.value)}
             min="1"
             step="0.01"
-            className="w-full bg-black border border-white/10 text-white text-[13px] font-mono px-3 py-2.5 focus:outline-none focus:border-[#FF6A00]/40 placeholder-white/20"
+            className="w-full rounded-none border border-line bg-white px-3 py-3 font-mono text-[14px] text-ink placeholder:text-dim focus:border-ink focus:outline-none"
           />
         </div>
 
         <div>
-          <label className="block font-mono text-[10px] tracking-[2px] text-white/30 mb-2">TIEMPO LÍMITE (min)</label>
+          <label className="mb-2 block font-mono text-[12px] uppercase tracking-[0.2em] text-label">TIEMPO LÍMITE (min)</label>
           <select
             value={duracion}
             onChange={e => setDuracion(e.target.value)}
-            className="w-full bg-black border border-white/10 text-white text-[13px] font-mono px-3 py-2.5 focus:outline-none focus:border-[#FF6A00]/40"
+            className="w-full rounded-none border border-line bg-white px-3 py-3 font-mono text-[14px] text-ink placeholder:text-dim focus:border-ink focus:outline-none"
           >
             <option value="30">30 minutos</option>
             <option value="60">60 minutos</option>
@@ -144,35 +144,35 @@ export function CreateOrder() {
         </div>
 
         {montoWei > 0n && (
-          <div className="border border-white/5 bg-black/40 p-4 space-y-1.5">
-            <div className="flex justify-between font-mono text-[11px]">
-              <span className="text-white/30">Monto escrow</span>
-              <span className="text-white">{(Number(montoWei) / 1e6).toFixed(2)} USDT</span>
+          <div className="space-y-2 border border-line bg-surface p-4">
+            <div className="flex justify-between font-mono text-[13px]">
+              <span className="text-label">Monto escrow</span>
+              <span className="text-ink">{(Number(montoWei) / 1e6).toFixed(2)} USDT</span>
             </div>
-            <div className="flex justify-between font-mono text-[11px]">
-              <span className="text-white/30">Fee protocolo ({feeBps ? Number(feeBps) / 100 : 0}%)</span>
-              <span className="text-[#FF6A00]">-{(Number(fee) / 1e6).toFixed(2)} USDT</span>
+            <div className="flex justify-between font-mono text-[13px]">
+              <span className="text-label">Fee protocolo ({feeBps ? Number(feeBps) / 100 : 0}%)</span>
+              <span className="text-ink">-{(Number(fee) / 1e6).toFixed(2)} USDT</span>
             </div>
-            <div className="border-t border-white/5 pt-1.5 flex justify-between font-mono text-[12px]">
-              <span className="text-white/50">Comprador recibe</span>
-              <span className="text-white font-bold">{(Number(montoComprador) / 1e6).toFixed(2)} USDT</span>
+            <div className="flex justify-between border-t border-line pt-2 font-mono text-[14px]">
+              <span className="text-label">Comprador recibe</span>
+              <span className="font-semibold text-ink">{(Number(montoComprador) / 1e6).toFixed(2)} USDT</span>
             </div>
           </div>
         )}
 
         {!address ? (
-          <div className="font-mono text-[11px] text-white/30 text-center py-3">
+          <div className="py-3 text-center font-mono text-[13px] text-label">
             Conecta tu wallet para continuar
           </div>
         ) : step === 'done' ? (
-          <div className="border border-green-500/20 bg-green-500/5 p-4">
-            <p className="font-mono text-[11px] text-green-400 mb-1">Orden creada exitosamente</p>
-            <p className="font-mono text-[10px] text-white/30">
+          <div className="border border-ok bg-white p-4">
+            <p className="mb-1 font-mono text-[13px] text-ok">Orden creada exitosamente</p>
+            <p className="font-mono text-[12px] text-label">
               El comprador tiene {duracion} minutos para transferir
             </p>
             <button
               onClick={() => { setStep('idle'); setMonto(''); setComprador('') }}
-              className="mt-3 w-full border border-white/10 text-white/50 font-mono text-[10px] tracking-[2px] py-2 hover:border-white/20 transition-colors"
+              className="mt-3 w-full border border-ink bg-white py-3 font-mono text-[12px] tracking-[0.2em] text-ink transition-colors duration-200 hover:bg-ink hover:text-white"
             >
               NUEVA ORDEN
             </button>
@@ -181,7 +181,7 @@ export function CreateOrder() {
           <button
             onClick={handleApprove}
             disabled={step === 'approving' || !monto}
-            className="w-full bg-white/10 hover:bg-white/15 text-white font-mono text-[11px] tracking-[2px] py-3 transition-colors disabled:opacity-40"
+            className="w-full border border-ink bg-white py-3.5 font-mono text-[12px] tracking-[0.2em] text-ink transition-colors duration-200 hover:bg-ink hover:text-white disabled:pointer-events-none disabled:opacity-40"
           >
             {step === 'approving' ? 'ESPERANDO CONFIRMACIÓN...' : `APROBAR ${monto || '0'} USDT`}
           </button>
@@ -189,7 +189,7 @@ export function CreateOrder() {
           <button
             onClick={handleCreate}
             disabled={step === 'creating' || !monto || !comprador}
-            className="w-full bg-[#FF6A00] hover:bg-[#ff7c1a] text-black font-mono font-bold text-[12px] tracking-[2px] py-3 transition-colors disabled:opacity-40"
+            className="w-full border border-ink bg-ink py-3.5 font-mono text-[12px] font-semibold tracking-[0.2em] text-white transition-colors duration-200 hover:border-[#262626] hover:bg-[#262626] disabled:pointer-events-none disabled:opacity-40"
           >
             {step === 'creating' ? 'ESPERANDO CONFIRMACIÓN...' : 'CREAR ORDEN'}
           </button>
