@@ -12,6 +12,9 @@ const state = {
   position: { balance: 1000_000000n, allowance: 0n } as { balance: bigint; allowance: bigint } | undefined,
   createAd: vi.fn(),
   approve: vi.fn(),
+  signedIn: true,
+  details: { metodo: PAYMENT_METHODS[0].id, titular: 'Ana', numero: '3001234567' } as { metodo: string; titular: string; numero: string } | null,
+  detailsError: undefined as string | undefined,
 }
 
 vi.mock('wagmi', () => ({
@@ -34,6 +37,11 @@ vi.mock('@/hooks/useAllowedTokens', () => ({
 vi.mock('@/hooks/useTokenInfo', () => ({
   useTokenInfo: () => ({ symbol: 'USDT', decimals: 6 }),
 }))
+vi.mock('@/hooks/useSession', () => ({ useSession: () => ({ signedIn: state.signedIn }) }))
+vi.mock('@/hooks/usePaymentDetails', () => ({
+  useMyPaymentDetails: () => ({ data: state.details, isLoading: false, error: state.detailsError }),
+}))
+vi.mock('@/components/auth/SignInButton', () => ({ SignInButton: () => <button>mock-signin</button> }))
 vi.mock('@/hooks/useTokenPosition', () => ({
   useTokenPosition: () => ({ data: state.position }),
 }))
@@ -55,6 +63,9 @@ beforeEach(() => {
   state.address = '0x00000000000000000000000000000000000000b1'
   state.wrongNetwork = false
   state.configured = true
+  state.signedIn = true
+  state.details = { metodo: PAYMENT_METHODS[0].id, titular: 'Ana', numero: '3001234567' }
+  state.detailsError = undefined
   state.allowed = [TOKEN]
   state.position = { balance: 1000_000000n, allowance: 1000_000000n }
   state.createAd = vi.fn().mockResolvedValue({ ok: true, hash: '0x1' })
@@ -311,6 +322,59 @@ describe('CreateAdForm', () => {
       expect(screen.queryByText(/venderás/i)).not.toBeInTheDocument()
       fill({ qty: '', price: '4000' })
       expect(screen.queryByText(/venderás/i)).not.toBeInTheDocument()
+    })
+  })
+
+  describe('datos de pago', () => {
+    it('con sesión y datos del mismo método permite publicar', () => {
+      render(<CreateAdForm />)
+      fill()
+      expect(publish()).toBeEnabled()
+      expect(screen.queryByText(/no tienes datos de pago/i)).toBeNull()
+    })
+
+    it('con sesión pero sin datos guardados: avisa, enlaza a Mis datos de pago y BLOQUEA publicar y aprobar', () => {
+      state.details = null
+      state.position = { balance: 1000_000000n, allowance: 0n }
+      render(<CreateAdForm />)
+      fill()
+      expect(screen.getByText(/no tienes datos de pago guardados/i)).toBeInTheDocument()
+      expect(screen.getByRole('link', { name: 'Mis datos de pago' })).toHaveAttribute('href', '/mis-ads')
+      expect(publish()).toBeDisabled()
+      expect(approveBtn()).toBeDisabled()
+      fireEvent.click(publish())
+      expect(state.createAd).not.toHaveBeenCalled()
+    })
+
+    it('método guardado distinto al seleccionado: avisa y bloquea; al igualarlo se desbloquea', () => {
+      state.details = { metodo: PAYMENT_METHODS[1].id, titular: 'Ana', numero: '3001234567' }
+      render(<CreateAdForm />)
+      fill()
+      expect(screen.getByText(/guardados son de Bancolombia, pero este anuncio usa Nequi/)).toBeInTheDocument()
+      expect(screen.getByRole('link', { name: 'Mis datos de pago' })).toHaveAttribute('href', '/mis-ads')
+      expect(publish()).toBeDisabled()
+      fireEvent.change(screen.getByLabelText(/método de pago/i), { target: { value: PAYMENT_METHODS[1].id } })
+      expect(screen.queryByText(/guardados son de/)).toBeNull()
+      expect(publish()).toBeEnabled()
+    })
+
+    it('sin sesión: avisa que debe iniciar sesión, muestra el botón y BLOQUEA publicar', () => {
+      state.signedIn = false
+      state.details = null
+      render(<CreateAdForm />)
+      fill()
+      expect(screen.getByText(/debes iniciar sesión y guardar tus datos de pago/i)).toBeInTheDocument()
+      expect(screen.getByText('mock-signin')).toBeInTheDocument()
+      expect(publish()).toBeDisabled()
+    })
+
+    it('error al cargar los datos de pago bloquea y lo muestra', () => {
+      state.details = null
+      state.detailsError = 'Datos de pago no configurados'
+      render(<CreateAdForm />)
+      fill()
+      expect(screen.getByText('Datos de pago no configurados')).toBeInTheDocument()
+      expect(publish()).toBeDisabled()
     })
   })
 })

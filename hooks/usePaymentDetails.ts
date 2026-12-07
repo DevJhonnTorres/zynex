@@ -9,12 +9,20 @@ const ERRORS: Record<number, string> = {
   403: 'No tienes acceso a los datos de pago de esta orden',
   404: 'El vendedor aún no ha guardado sus datos de pago',
   502: 'No se pudo consultar la orden en la cadena. Inténtalo de nuevo.',
-  503: 'Inicio de sesión no configurado',
+  503: 'Datos de pago no configurados',
 }
+
+class DetailsError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message)
+  }
+}
+
+const isMissing = (e: unknown) => e instanceof DetailsError && e.status === 404
 
 async function getDetails(url: string): Promise<PaymentDetails | null> {
   const res = await fetch(url, { cache: 'no-store', credentials: 'same-origin' })
-  if (!res.ok) throw new Error(ERRORS[res.status] ?? 'No se pudieron cargar los datos de pago')
+  if (!res.ok) throw new DetailsError(ERRORS[res.status] ?? 'No se pudieron cargar los datos de pago', res.status)
   const body = (await res.json()) as { details: PaymentDetails | null }
   return body.details
 }
@@ -29,7 +37,13 @@ export function useOrderPaymentDetails(orderId: bigint | undefined, enabled: boo
     retry: false,
     gcTime: 0,
   })
-  return { data: q.data, isLoading: q.isLoading, error: q.error ? (q.error as Error).message : undefined }
+  return {
+    data: q.data,
+    isLoading: q.isLoading,
+    error: q.error ? (q.error as Error).message : undefined,
+    /** El servidor respondió 404: el vendedor aún no guardó sus datos de pago. */
+    missing: isMissing(q.error),
+  }
 }
 
 /** Mis propios datos guardados. */

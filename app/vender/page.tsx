@@ -8,6 +8,10 @@ export default function VenderPage() {
   return (
     <section className="mx-auto max-w-[720px] px-5 py-14 md:py-20">
       <SectionHeading eyebrow="Mercado" title="Publica tu anuncio" />
+      <p className="-mt-6 mb-8 text-[15px] text-[var(--muted)] md:-mt-10">
+        Para publicar necesitas haber iniciado sesión y guardado tus datos de pago (en Mis anuncios), con el mismo método
+        que elijas en el anuncio: el comprador los ve al abrir una orden.
+      </p>
       <CreateAdForm />
     </section>
   )

@@ -1,3 +1,4 @@
+import 'server-only'
 import { NextResponse, type NextRequest } from 'next/server'
 
 /** Toda respuesta de las rutas de auth/pago lleva `no-store`. */

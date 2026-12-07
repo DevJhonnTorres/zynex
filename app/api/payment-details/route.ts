@@ -25,8 +25,10 @@ export async function GET(req: NextRequest) {
 
   const params = req.nextUrl.searchParams
   if (!params.has('orderId')) {
+    const store = getPaymentStore()
+    if (!store) return notConfigured()
     try {
-      return json({ details: await getPaymentStore().get(me) })
+      return json({ details: await store.get(me) })
     } catch {
       return storeError()
     }
@@ -35,6 +37,8 @@ export async function GET(req: NextRequest) {
   const orderId = parseOrderId(params.get('orderId') ?? '')
   if (orderId === undefined) return json({ error: 'orderId inválido' }, 400)
   if (!isConfigured()) return notConfigured()
+  const store = getPaymentStore()
+  if (!store) return notConfigured()
 
   // El estado, el comprador y el maker salen SIEMPRE de la cadena, nunca del cliente.
   let order, ad
@@ -52,7 +56,7 @@ export async function GET(req: NextRequest) {
   if (!OPEN_STATES.has(order.state)) return json({ error: 'la orden ya no está abierta' }, 403)
 
   try {
-    const details = await getPaymentStore().get(ad.maker.toLowerCase())
+    const details = await store.get(ad.maker.toLowerCase())
     if (!details) return json({ error: 'el vendedor aún no guardó sus datos de pago' }, 404)
     return json({ details })
   } catch {
@@ -78,9 +82,11 @@ export async function PUT(req: NextRequest) {
   const parsed = parsePaymentDetails(body)
   if (!parsed.ok) return json({ error: parsed.error }, 400)
 
+  const store = getPaymentStore()
+  if (!store) return notConfigured()
   try {
     // Siempre la dirección de la SESIÓN; jamás una del cuerpo.
-    await getPaymentStore().put(session.address.toLowerCase(), parsed.value)
+    await store.put(session.address.toLowerCase(), parsed.value)
     return json({ details: parsed.value })
   } catch {
     return storeError()

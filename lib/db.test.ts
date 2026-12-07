@@ -1,7 +1,7 @@
 // @vitest-environment node
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi, afterEach } from 'vitest'
 import { PAYMENT_METHODS } from '@/lib/payment-methods'
-import { createMemoryStore, parsePaymentDetails } from '@/lib/db'
+import { createMemoryStore, getPaymentStore, parsePaymentDetails } from '@/lib/db'
 
 const NEQUI = PAYMENT_METHODS[0].id
 
@@ -75,5 +75,47 @@ describe('Unicode invisible y normalización', () => {
   it('la longitud se mide tras NFC', () => {
     // 2 caracteres NFD que componen 1 en NFC -> debajo del mínimo de 2
     expect(parsePaymentDetails({ ...base, titular: 'é' }).ok).toBe(false)
+  })
+})
+
+describe('getPaymentStore', () => {
+  const g = globalThis as unknown as { __zynexPaymentStore?: unknown }
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    delete g.__zynexPaymentStore
+  })
+
+  it('producción sin Supabase -> null (nunca memoria)', () => {
+    vi.stubEnv('NODE_ENV', 'production')
+    vi.stubEnv('SUPABASE_URL', '')
+    vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', '')
+    expect(getPaymentStore()).toBeNull()
+    expect(g.__zynexPaymentStore).toBeUndefined()
+  })
+
+  it('producción con solo una de las dos variables -> null', () => {
+    vi.stubEnv('NODE_ENV', 'production')
+    vi.stubEnv('SUPABASE_URL', 'https://x.supabase.co')
+    vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', '')
+    expect(getPaymentStore()).toBeNull()
+  })
+
+  it('producción con Supabase -> almacén', () => {
+    vi.stubEnv('NODE_ENV', 'production')
+    vi.stubEnv('SUPABASE_URL', 'https://x.supabase.co')
+    vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'k')
+    expect(getPaymentStore()).not.toBeNull()
+  })
+
+  it('fuera de producción sin Supabase -> memoria que funciona', async () => {
+    vi.stubEnv('NODE_ENV', 'development')
+    vi.stubEnv('SUPABASE_URL', '')
+    vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', '')
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const s = getPaymentStore()
+    expect(s).not.toBeNull()
+    await s!.put('0x00000000000000000000000000000000000000a1', { metodo: NEQUI, titular: 'Ana', numero: '3001234567' })
+    expect((await s!.get('0x00000000000000000000000000000000000000a1'))?.titular).toBe('Ana')
+    warn.mockRestore()
   })
 })

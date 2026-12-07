@@ -4,16 +4,19 @@ import Link from 'next/link'
 import { useAccount } from 'wagmi'
 import { formatUnits, stringToHex, type Address } from 'viem'
 import { AlertIcon, CheckCircleIcon } from '@primer/octicons-react'
+import { SignInButton } from '@/components/auth/SignInButton'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { useAllowedTokens } from '@/hooks/useAllowedTokens'
 import { useMarketWrite } from '@/hooks/useMarketWrite'
+import { useMyPaymentDetails } from '@/hooks/usePaymentDetails'
+import { useSession } from '@/hooks/useSession'
 import { useTokenInfo } from '@/hooks/useTokenInfo'
 import { useTokenPosition } from '@/hooks/useTokenPosition'
 import { parseAmount } from '@/lib/amount'
 import { isConfigured } from '@/lib/config'
 import { formatCop } from '@/lib/market'
-import { PAYMENT_METHODS } from '@/lib/payment-methods'
+import { PAYMENT_METHODS, paymentMethodLabel } from '@/lib/payment-methods'
 
 /** El contrato guarda el precio en COP con 6 decimales por token entero. */
 const PRICE_DECIMALS = 6
@@ -64,6 +67,8 @@ export function CreateAdForm() {
   const { address } = useAccount()
   const { createAd, approve, wrongNetwork, pending } = useMarketWrite()
   const { data: allowedTokens, isLoading: loadingTokens, isError: tokensError } = useAllowedTokens()
+  const session = useSession()
+  const myDetails = useMyPaymentDetails(session.signedIn)
 
   const [tokenSel, setTokenSel] = useState('')
   const [qtyRaw, setQtyRaw] = useState('')
@@ -137,6 +142,20 @@ export function CreateAdForm() {
   const windowSeconds = parseWindow(windowRaw, unit)
   const windowError = windowSeconds === null ? WINDOW_ERROR : null
 
+  // Los datos de pago se guardan por dirección y el anuncio lleva un método on-chain: deben coincidir.
+  const payment: 'ok' | 'signin' | 'loading' | 'error' | 'missing' | 'mismatch' = !session.signedIn
+    ? 'signin'
+    : myDetails.isLoading
+      ? 'loading'
+      : myDetails.error
+        ? 'error'
+        : !myDetails.data
+          ? 'missing'
+          : myDetails.data.metodo.toLowerCase() !== methodId.toLowerCase()
+            ? 'mismatch'
+            : 'ok'
+  const paymentBlocked = payment !== 'ok'
+
   const notice = !address
     ? 'Conecta tu wallet'
     : wrongNetwork
@@ -146,7 +165,7 @@ export function CreateAdForm() {
   const needsApprove =
     token !== undefined && amount !== null && amount > 0n && position !== undefined && position.allowance < amount
 
-  const baseReady = !notice && !pending && !done && token !== undefined && qtyOk && priceOk
+  const baseReady = !notice && !paymentBlocked && !pending && !done && token !== undefined && qtyOk && priceOk
   const canApprove = baseReady && needsApprove
   const canPublish =
     baseReady && !needsApprove && windowSeconds !== null && position !== undefined
@@ -298,6 +317,33 @@ export function CreateAdForm() {
         </label>
       </div>
       {windowError && <Alert>{windowError}</Alert>}
+
+      {payment === 'signin' && (
+        <div className="flex flex-col items-start gap-3 border border-[var(--line)] p-4">
+          <Alert>Debes iniciar sesión y guardar tus datos de pago antes de publicar un anuncio.</Alert>
+          <SignInButton />
+        </div>
+      )}
+      {payment === 'loading' && <p className="text-[14px] text-[var(--muted)]">Cargando tus datos de pago…</p>}
+      {payment === 'error' && <Alert>{myDetails.error}</Alert>}
+      {payment === 'missing' && (
+        <Alert>
+          No tienes datos de pago guardados: el comprador no sabría dónde pagarte.{' '}
+          <Link href="/mis-ads" className="underline">
+            Mis datos de pago
+          </Link>
+        </Alert>
+      )}
+      {payment === 'mismatch' && myDetails.data && (
+        <Alert>
+          Tus datos de pago guardados son de {paymentMethodLabel(myDetails.data.metodo)}, pero este anuncio usa{' '}
+          {paymentMethodLabel(methodId)}. Cambia el método del anuncio o actualiza tus datos en{' '}
+          <Link href="/mis-ads" className="underline">
+            Mis datos de pago
+          </Link>
+          .
+        </Alert>
+      )}
 
       {notice && (
         <p className="flex items-center gap-2 text-[14px] text-[var(--ink)]">

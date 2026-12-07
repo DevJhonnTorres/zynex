@@ -3,14 +3,14 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { keccak256, toBytes } from 'viem'
 
 const session = { signedIn: false, status: 'signed-out' as string }
-const q = { data: undefined as unknown, isLoading: false, error: undefined as string | undefined, enabled: undefined as boolean | undefined, id: undefined as bigint | undefined }
+const q = { data: undefined as unknown, isLoading: false, error: undefined as string | undefined, missing: false, enabled: undefined as boolean | undefined, id: undefined as bigint | undefined }
 
 vi.mock('@/hooks/useSession', () => ({ useSession: () => session }))
 vi.mock('@/hooks/usePaymentDetails', () => ({
   useOrderPaymentDetails: (id: bigint, enabled: boolean) => {
     q.enabled = enabled
     q.id = id
-    return { data: q.data, isLoading: q.isLoading, error: q.error }
+    return { data: q.data, isLoading: q.isLoading, error: q.error, missing: q.missing }
   },
 }))
 vi.mock('@/components/auth/SignInButton', () => ({ SignInButton: () => <button>mock-signin</button> }))
@@ -20,7 +20,7 @@ import { PaymentDetailsPanel } from './PaymentDetailsPanel'
 beforeEach(() => {
   session.signedIn = true
   session.status = 'signed-in'
-  Object.assign(q, { data: undefined, isLoading: false, error: undefined, enabled: undefined, id: undefined })
+  Object.assign(q, { data: undefined, isLoading: false, error: undefined, missing: false, enabled: undefined, id: undefined })
 })
 
 describe('PaymentDetailsPanel', () => {
@@ -70,5 +70,42 @@ describe('PaymentDetailsPanel', () => {
     q.data = null
     render(<PaymentDetailsPanel orderId={7n} role="Vendedor" />)
     expect(screen.getByText(/aún no has guardado tus datos de pago/i)).toBeInTheDocument()
+  })
+
+  it('vendedor sin datos (404) ve su propio mensaje con enlace a Mis datos de pago, no el del comprador', () => {
+    q.error = 'El vendedor aún no ha guardado sus datos de pago'
+    q.missing = true
+    render(<PaymentDetailsPanel orderId={7n} role="Vendedor" />)
+    expect(screen.getByText(/aún no has guardado tus datos de pago/i)).toBeInTheDocument()
+    expect(screen.queryByText(/el vendedor aún no ha guardado/i)).toBeNull()
+    expect(screen.getByRole('link', { name: /mis datos de pago/i })).toHaveAttribute('href', '/mis-ads')
+  })
+
+  it('comprador sin datos del vendedor (404) ve el mensaje orientado al comprador', () => {
+    q.error = 'El vendedor aún no ha guardado sus datos de pago'
+    q.missing = true
+    render(<PaymentDetailsPanel orderId={7n} role="Comprador" />)
+    expect(screen.getByText('El vendedor aún no ha guardado sus datos de pago')).toBeInTheDocument()
+    expect(screen.queryByText(/aún no has guardado/i)).toBeNull()
+  })
+
+  it('comprador: método guardado distinto al del anuncio muestra advertencia visible', () => {
+    q.data = { metodo: keccak256(toBytes('BANCOLOMBIA')), titular: 'V', numero: '3001234567' }
+    render(<PaymentDetailsPanel orderId={7n} role="Comprador" adPaymentMethod={keccak256(toBytes('NEQUI'))} />)
+    expect(screen.getByRole('alert')).toHaveTextContent(/El vendedor guardó un método distinto al del anuncio/)
+    expect(screen.getByRole('alert')).toHaveTextContent(/Bancolombia/)
+    expect(screen.getByRole('alert')).toHaveTextContent(/Nequi/)
+  })
+
+  it('mismo método (aunque difiera la capitalización) no advierte', () => {
+    q.data = { metodo: keccak256(toBytes('NEQUI')).toLowerCase(), titular: 'V', numero: '3001234567' }
+    render(<PaymentDetailsPanel orderId={7n} role="Comprador" adPaymentMethod={keccak256(toBytes('NEQUI')).toUpperCase().replace('0X', '0x')} />)
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('vendedor: desajuste de método también se advierte', () => {
+    q.data = { metodo: keccak256(toBytes('DAVIPLATA')), titular: 'Yo', numero: '3001234567' }
+    render(<PaymentDetailsPanel orderId={7n} role="Vendedor" adPaymentMethod={keccak256(toBytes('NEQUI'))} />)
+    expect(screen.getByRole('alert')).toHaveTextContent(/Tus datos guardados son de Daviplata/)
   })
 })

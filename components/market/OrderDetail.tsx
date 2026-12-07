@@ -149,7 +149,7 @@ export function OrderDetail({ rawId }: { rawId: string }) {
 
       {(role === 'Comprador' || role === 'Vendedor') &&
         (o.state === 'WAITING_PAYMENT' || o.state === 'PAID' || o.state === 'DISPUTED') && (
-          <PaymentDetailsPanel orderId={o.id} role={role} />
+          <PaymentDetailsPanel orderId={o.id} role={role} adPaymentMethod={a.paymentMethod} />
         )}
 
       <Card>

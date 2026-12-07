@@ -18,7 +18,7 @@ const chain = {
   fail: false,
   configured: true,
 }
-let store: PaymentStore
+let store: PaymentStore | null
 
 vi.mock('@/lib/config', async importOriginal => ({
   ...(await importOriginal<typeof import('@/lib/config')>()),
@@ -180,18 +180,31 @@ describe('GET ?orderId=', () => {
   })
 })
 
+describe('producción sin Supabase (getPaymentStore() === null)', () => {
+  beforeEach(() => {
+    store = null
+  })
+
+  it('GET propio, GET por orden y PUT -> 503 no configurado', async () => {
+    for (const r of [await get('', MAKER), await get('?orderId=7', BUYER), await put(DETAILS, MAKER)]) {
+      expect(r.status).toBe(503)
+      expect(await r.json()).toEqual({ error: 'no configurado' })
+    }
+  })
+})
+
 describe('PUT', () => {
   it('guarda bajo la dirección de la SESIÓN aunque el cuerpo traiga otra', async () => {
     const r = await put({ ...DETAILS, titular: 'Nuevo Titular', address: STRANGER }, BUYER)
     expect(r.status).toBe(200)
-    expect((await store.get(BUYER))?.titular).toBe('Nuevo Titular')
-    expect(await store.get(STRANGER)).toBeNull()
-    expect((await store.get(MAKER))?.titular).toBe('Vendedor Uno')
+    expect((await store!.get(BUYER))?.titular).toBe('Nuevo Titular')
+    expect(await store!.get(STRANGER)).toBeNull()
+    expect((await store!.get(MAKER))?.titular).toBe('Vendedor Uno')
   })
 
   it('normaliza y recorta', async () => {
     await put({ metodo: NEQUI.toUpperCase().replace('0X', '0x'), titular: '  Ana  ', numero: ' 3112223344 ' }, BUYER)
-    expect(await store.get(BUYER)).toEqual({ metodo: NEQUI, titular: 'Ana', numero: '3112223344' })
+    expect(await store!.get(BUYER)).toEqual({ metodo: NEQUI, titular: 'Ana', numero: '3112223344' })
   })
 
   it.each([
@@ -203,7 +216,7 @@ describe('PUT', () => {
   ])('validación: %s -> 400', async (_n, body) => {
     const r = await put(body, BUYER)
     expect(r.status).toBe(400)
-    expect(await store.get(BUYER)).toBeNull()
+    expect(await store!.get(BUYER)).toBeNull()
   })
 
   it('JSON inválido o demasiado grande -> 400', async () => {
@@ -214,7 +227,7 @@ describe('PUT', () => {
   it('Origin ajeno -> 403 (CSRF)', async () => {
     const r = await put(DETAILS, BUYER, { origin: 'https://evil.com' })
     expect(r.status).toBe(403)
-    expect(await store.get(BUYER)).toBeNull()
+    expect(await store!.get(BUYER)).toBeNull()
   })
 
   it('Origin propio se acepta', async () => {

@@ -1,3 +1,4 @@
+import 'server-only'
 import { PAYMENT_METHODS } from '@/lib/payment-methods'
 
 export interface PaymentDetails {
@@ -96,13 +97,19 @@ export function createSupabaseStore(url: string, serviceKey: string): PaymentSto
 
 const g = globalThis as unknown as { __zynexPaymentStore?: PaymentStore }
 
-/** Supabase si hay `SUPABASE_URL` + `SUPABASE_SERVICE_ROLE_KEY`; si no, memoria (solo desarrollo). */
-export function getPaymentStore(): PaymentStore {
+/**
+ * Supabase si hay `SUPABASE_URL` + `SUPABASE_SERVICE_ROLE_KEY`. Sin ellas: en producción devuelve `null`
+ * (las rutas responden 503; un mapa en memoria por instancia perdería datos y daría 404 en otras instancias);
+ * fuera de producción, memoria (solo desarrollo).
+ */
+export function getPaymentStore(): PaymentStore | null {
   if (g.__zynexPaymentStore) return g.__zynexPaymentStore
   const url = process.env.SUPABASE_URL
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY
   if (url && key) {
     g.__zynexPaymentStore = createSupabaseStore(url, key)
+  } else if (process.env.NODE_ENV === 'production') {
+    return null
   } else {
     console.warn(
       '[payment-details] SUPABASE_URL/SUPABASE_SERVICE_ROLE_KEY no configuradas: usando almacén EN MEMORIA ' +
