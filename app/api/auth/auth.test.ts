@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { NextRequest } from 'next/server'
 import { privateKeyToAccount, generatePrivateKey } from 'viem/accounts'
 import { createSiweMessage } from 'viem/siwe'
@@ -8,7 +8,7 @@ import { POST as verifyPOST } from './verify/route'
 import { POST as logoutPOST } from './logout/route'
 import { GET as meGET } from './me/route'
 import { SESSION_COOKIE, signSession } from '@/lib/session'
-import { resetNonces } from '@/lib/nonce'
+import { NONCE_COOKIE, createNonceToken } from '@/lib/nonce'
 
 const SECRET = 's'.repeat(40)
 const HOST = 'app.example.com'
@@ -23,9 +23,10 @@ function req(path: string, init: { method?: string; headers?: Record<string, str
   })
 }
 
-async function newNonce(): Promise<string> {
+async function newNonce(): Promise<{ nonce: string; cookie: string }> {
   const res = await nonceGET(req('/api/auth/nonce'))
-  return (await res.json()).nonce
+  const nonce = (await res.json()).nonce as string
+  return { nonce, cookie: res.cookies.get(NONCE_COOKIE)!.value }
 }
 
 function msg(over: Record<string, unknown> = {}, acc = account) {
@@ -44,27 +45,36 @@ function msg(over: Record<string, unknown> = {}, acc = account) {
 }
 
 async function login(over: Record<string, unknown> = {}, signer = account, acc = account) {
-  const nonce = (over.nonce as string) ?? (await newNonce())
+  const issued = await newNonce()
+  const nonce = (over.nonce as string) ?? issued.nonce
   const message = msg({ ...over, nonce }, acc)
   const signature = await signer.signMessage({ message })
-  return { message, signature, nonce }
+  return { message, signature, nonce, cookie: issued.cookie }
 }
 
-const verify = (body: unknown, headers?: Record<string, string>) =>
-  verifyPOST(req('/api/auth/verify', { method: 'POST', body, headers }))
+type VerifyBody = { cookie?: string; [k: string]: unknown }
+function verifyReq(body: VerifyBody, headers: Record<string, string> = {}) {
+  const { cookie, ...rest } = body
+  return req('/api/auth/verify', {
+    method: 'POST',
+    body: rest,
+    headers: { ...(cookie ? { cookie: `${NONCE_COOKIE}=${cookie}` } : {}), ...headers },
+  })
+}
+const verify = (body: VerifyBody, headers?: Record<string, string>) => verifyPOST(verifyReq(body, headers))
 
 beforeEach(() => {
   process.env.SESSION_SECRET = SECRET
   delete process.env.SIWE_DOMAIN
   delete process.env.TRUST_FORWARDED_HOST
-  resetNonces()
 })
 afterEach(() => {
   delete process.env.SESSION_SECRET
+  vi.unstubAllEnvs()
 })
 
 describe('GET /api/auth/nonce', () => {
-  it('devuelve nonces distintos, sin caché', async () => {
+  it('devuelve nonces distintos, sin caché, con cookie firmada httpOnly Strict', async () => {
     const r1 = await nonceGET(req('/api/auth/nonce'))
     const r2 = await nonceGET(req('/api/auth/nonce'))
     const a = (await r1.json()).nonce
@@ -72,6 +82,106 @@ describe('GET /api/auth/nonce', () => {
     expect(a).toMatch(/^[a-zA-Z0-9]{16,}$/)
     expect(a).not.toBe(b)
     expect(r1.headers.get('cache-control')).toBe('no-store')
+    const c = r1.cookies.get(NONCE_COOKIE)!
+    expect(c.value).toMatch(/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/)
+    expect(c.httpOnly).toBe(true)
+    expect(c.sameSite).toBe('strict')
+    expect(c.path).toBe('/')
+    expect(c.maxAge).toBe(300)
+  })
+
+  it('en producción la cookie es secure', async () => {
+    vi.stubEnv('NODE_ENV', 'production')
+    process.env.SIWE_DOMAIN = HOST
+    const r = await nonceGET(req('/api/auth/nonce'))
+    expect(r.cookies.get(NONCE_COOKIE)!.secure).toBe(true)
+  })
+})
+
+describe('nonce en cookie (sin estado)', () => {
+  const cleared = (res: Response & { cookies: any }) => {
+    const c = res.cookies.get(NONCE_COOKIE)
+    return c && c.value === '' && c.maxAge === 0
+  }
+
+  it('sin cookie de nonce -> 401', async () => {
+    const body = await login()
+    const res = await verify({ message: body.message, signature: body.signature })
+    expect(res.status).toBe(401)
+    expect(res.cookies.get(SESSION_COOKIE)).toBeUndefined()
+  })
+
+  it('payload manipulado -> 401', async () => {
+    const body = await login()
+    const sig = body.cookie.split('.')[1]
+    const evil = Buffer.from(JSON.stringify({ nonce: 'abcdefgh12345678', exp: 9999999999 })).toString('base64url')
+    expect((await verify({ ...body, cookie: `${evil}.${sig}` })).status).toBe(401)
+  })
+
+  it('firma manipulada -> 401', async () => {
+    const body = await login()
+    const [p, s] = body.cookie.split('.')
+    const flipped = s.slice(0, -1) + (s.endsWith('A') ? 'B' : 'A')
+    expect((await verify({ ...body, cookie: `${p}.${flipped}` })).status).toBe(401)
+    expect((await verify({ ...body, cookie: `${p}.` })).status).toBe(401)
+    expect((await verify({ ...body, cookie: p })).status).toBe(401)
+    expect((await verify({ ...body, cookie: `${body.cookie}.x` })).status).toBe(401)
+  })
+
+  it('alfabeto no base64url estricto -> 401', async () => {
+    const body = await login()
+    const [p, s] = body.cookie.split('.')
+    expect((await verify({ ...body, cookie: `${p}=.${s}` })).status).toBe(401)
+    expect((await verify({ ...body, cookie: `${p}.${s}+` })).status).toBe(401)
+  })
+
+  it('cookie expirada -> 401', async () => {
+    const issued = await newNonce()
+    const old = createNonceToken(issued.nonce, SECRET, Date.now() - 10 * 60_000)
+    const message = msg({ nonce: issued.nonce })
+    const signature = await account.signMessage({ message })
+    expect((await verify({ message, signature, cookie: old })).status).toBe(401)
+  })
+
+  it('nonce de la cookie distinto al del mensaje -> 401', async () => {
+    const other1 = await newNonce()
+    const message = msg({ nonce: 'zzzzzzzz99999999' })
+    const signature = await account.signMessage({ message })
+    expect((await verify({ message, signature, cookie: other1.cookie })).status).toBe(401)
+  })
+
+  it('cookie de otro secreto -> 401', async () => {
+    const forged = createNonceToken('abcdefgh12345678', 'y'.repeat(40))
+    const message = msg({ nonce: 'abcdefgh12345678' })
+    const signature = await account.signMessage({ message })
+    expect((await verify({ message, signature, cookie: forged })).status).toBe(401)
+  })
+
+  it('un valor de cookie de sesión no sirve como cookie de nonce (separación de dominios)', async () => {
+    const session = signSession(account.address, SECRET)
+    const message = msg({ nonce: 'abcdefgh12345678' })
+    const signature = await account.signMessage({ message })
+    expect((await verify({ message, signature, cookie: session })).status).toBe(401)
+  })
+
+  it('éxito: borra la cookie de nonce y fija la de sesión', async () => {
+    const res = await verify(await login())
+    expect(res.status).toBe(200)
+    expect(cleared(res)).toBe(true)
+    expect(res.cookies.get(SESSION_COOKIE)!.value).toBeTruthy()
+  })
+
+  it('fallo: también borra la cookie de nonce y no fija sesión', async () => {
+    const res = await verify(await login({}, other))
+    expect(res.status).toBe(401)
+    expect(cleared(res)).toBe(true)
+    expect(res.cookies.get(SESSION_COOKIE)).toBeUndefined()
+  })
+
+  it('tras un intento la cookie ya no está en el navegador: repetir sin cookie -> 401', async () => {
+    const body = await login()
+    expect((await verify(body)).status).toBe(200)
+    expect((await verify({ message: body.message, signature: body.signature })).status).toBe(401)
   })
 })
 
@@ -97,43 +207,21 @@ describe('POST /api/auth/verify', () => {
     expect(await me.json()).toEqual({ address: account.address.toLowerCase() })
   })
 
-  it('el nonce es de un solo uso (replay -> 401)', async () => {
-    const body = await login()
-    expect((await verify(body)).status).toBe(200)
-    const second = await verify(body)
-    expect(second.status).toBe(401)
-    expect(second.cookies.get(SESSION_COOKIE)).toBeUndefined()
-  })
-
-  it('nonce desconocido (nunca emitido) -> 401', async () => {
-    expect((await verify(await login({ nonce: 'neveremitted123' }))).status).toBe(401)
-  })
-
-  it('nonce expirado -> 401', async () => {
-    const body = await login()
-    const { expireNonceForTest } = await import('@/lib/nonce')
-    expireNonceForTest(body.nonce)
-    expect((await verify(body)).status).toBe(401)
-  })
-
   it('firma de otra cuenta -> 401', async () => {
     expect((await verify(await login({}, other))).status).toBe(401)
   })
 
   it('firma basura -> 401', async () => {
-    const { message } = await login()
     for (const signature of ['0x1234', 'nope', '0x' + 'ab'.repeat(65), 123, null]) {
-      resetNonces()
-      const n = await newNonce()
-      const m = msg({ nonce: n })
-      void message
-      expect((await verify({ message: m, signature })).status).toBe(401)
+      const issued = await newNonce()
+      const m = msg({ nonce: issued.nonce })
+      expect((await verify({ message: m, signature, cookie: issued.cookie })).status).toBe(401)
     }
   })
 
   it('mensaje alterado tras firmar -> 401', async () => {
-    const { message, signature } = await login()
-    expect((await verify({ message: message.replace('Zynex', 'Evil'), signature })).status).toBe(401)
+    const body = await login()
+    expect((await verify({ ...body, message: body.message.replace('Zynex', 'Evil') })).status).toBe(401)
   })
 
   it('dominio distinto -> 401', async () => {
@@ -176,8 +264,8 @@ describe('POST /api/auth/verify', () => {
   })
 
   it('mensaje no canónico (texto extra) -> 401', async () => {
-    const { message, signature } = await login()
-    expect((await verify({ message: message + '\nExtra', signature })).status).toBe(401)
+    const body = await login()
+    expect((await verify({ ...body, message: body.message + '\nExtra' })).status).toBe(401)
   })
 
   it('cuerpo inválido -> 400, no 500', async () => {
@@ -239,5 +327,41 @@ describe('sin SESSION_SECRET -> 503 en todas las rutas', () => {
       expect(await r.json()).toEqual({ error: 'no configurado' })
       expect(r.headers.get('cache-control')).toBe('no-store')
     }
+  })
+})
+
+describe('SIWE_DOMAIN obligatorio en producción', () => {
+  beforeEach(() => {
+    vi.stubEnv('NODE_ENV', 'production')
+  })
+
+  it('producción sin SIWE_DOMAIN -> 503 en todas las rutas de auth', async () => {
+    const rs = [
+      await nonceGET(req('/api/auth/nonce')),
+      await verify({ message: 'x', signature: '0x' }),
+      await meGET(req('/api/auth/me')),
+      await logoutPOST(req('/api/auth/logout', { method: 'POST' })),
+    ]
+    for (const r of rs) {
+      expect(r.status).toBe(503)
+      expect(await r.json()).toEqual({ error: 'no configurado' })
+    }
+  })
+
+  it('producción con Host fuera de la lista -> 401 (aunque el mensaje use ese Host)', async () => {
+    process.env.SIWE_DOMAIN = 'zynex.example, preview.zynex.example'
+    // El mensaje y la petición apuntan a app.example.com, que no está en la lista.
+    expect((await verify(await login())).status).toBe(401)
+  })
+
+  it('producción con dominio en la lista -> 200', async () => {
+    process.env.SIWE_DOMAIN = 'zynex.example, preview.zynex.example'
+    const body = await login({ domain: 'preview.zynex.example', uri: 'https://preview.zynex.example' })
+    expect((await verify(body)).status).toBe(200)
+  })
+
+  it('fuera de producción el fallback a Host sigue funcionando', async () => {
+    vi.stubEnv('NODE_ENV', 'development')
+    expect((await verify(await login())).status).toBe(200)
   })
 })

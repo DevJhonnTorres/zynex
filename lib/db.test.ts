@@ -44,3 +44,36 @@ describe('memory store', () => {
     expect((await s.get('0x00000000000000000000000000000000000000a1'))?.titular).toBe('Ana')
   })
 })
+
+describe('Unicode invisible y normalización', () => {
+  const base = { metodo: NEQUI, titular: 'Ana Pérez', numero: '3001234567' }
+  it.each([
+    ['U+202E (RLO)', '‮'],
+    ['U+200B (zero width space)', '​'],
+    ['U+2066 (LRI)', '⁦'],
+    ['U+FEFF (BOM)', '﻿'],
+    ['U+2060 (word joiner)', '⁠'],
+    ['U+E000 (uso privado)', ''],
+    ['U+0378 (sin asignar)', '͸'],
+  ])('rechaza %s en titular y número', (_n, ch) => {
+    expect(parsePaymentDetails({ ...base, titular: `Ana${ch}Pérez` }).ok).toBe(false)
+    expect(parsePaymentDetails({ ...base, numero: `3001${ch}234567` }).ok).toBe(false)
+  })
+
+  it('acepta nombres con acentos/ñ y teléfonos normales', () => {
+    const r = parsePaymentDetails({ ...base, titular: 'José Núñez', numero: '+57 300 123 4567' })
+    expect(r).toEqual({ ok: true, value: { metodo: NEQUI, titular: 'José Núñez', numero: '+57 300 123 4567' } })
+  })
+
+  it('NFD de entrada se guarda en NFC', () => {
+    const nfd = 'José Núñez'
+    const r = parsePaymentDetails({ ...base, titular: nfd })
+    expect(r.ok && r.value.titular).toBe('José Núñez'.normalize('NFC'))
+    expect(r.ok && r.value.titular.length).toBe(10)
+  })
+
+  it('la longitud se mide tras NFC', () => {
+    // 2 caracteres NFD que componen 1 en NFC -> debajo del mínimo de 2
+    expect(parsePaymentDetails({ ...base, titular: 'é' }).ok).toBe(false)
+  })
+})

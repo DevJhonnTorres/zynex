@@ -12,13 +12,14 @@ export interface PaymentStore {
   put(address: string, details: PaymentDetails): Promise<void>
 }
 
-const CONTROL_RE = /[\p{Cc}\p{Zl}\p{Zp}]/u
+// Controles, formato invisible (bidi, ancho cero, BOM), uso privado, sin asignar y separadores de línea/párrafo.
+const CONTROL_RE = /[\p{Cc}\p{Cf}\p{Co}\p{Cn}\p{Zl}\p{Zp}]/u
 
 type Parsed = { ok: true; value: PaymentDetails } | { ok: false; error: string }
 
 function clean(v: unknown, min: number, max: number): string | null {
   if (typeof v !== 'string') return null
-  const t = v.trim()
+  const t = v.normalize('NFC').trim()
   if (t.length < min || t.length > max || CONTROL_RE.test(t)) return null
   return t
 }

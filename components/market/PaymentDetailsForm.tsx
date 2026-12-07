@@ -11,9 +11,27 @@ const inputCls =
   'rounded-none border border-[var(--line)] bg-white px-4 py-3 font-mono text-[15px] outline-none focus:border-[var(--ink)]'
 const H = 'font-display text-[20px] font-medium tracking-[-0.02em]'
 
+/** Sale del formulario con sesión: se monta con `key` = dirección, así nada de otra cuenta sobrevive. */
 export function PaymentDetailsForm() {
   const session = useSession()
-  const mine = useMyPaymentDetails(session.signedIn)
+  if (!session.signedIn) {
+    return (
+      <Card className="mt-10">
+        <h3 className={H}>Mis datos de pago</h3>
+        <p className="mt-3 text-[15px] text-[var(--muted)]">
+          Inicia sesión para guardar los datos con los que recibirás pagos. Solo el comprador de una orden abierta podrá verlos.
+        </p>
+        <div className="mt-4">
+          <SignInButton />
+        </div>
+      </Card>
+    )
+  }
+  return <PaymentDetailsFormInner key={session.sessionAddress} />
+}
+
+function PaymentDetailsFormInner() {
+  const mine = useMyPaymentDetails(true)
   const { save, pending } = useSavePaymentDetails()
   const [metodo, setMetodo] = useState<string>(PAYMENT_METHODS[0].id)
   const [titular, setTitular] = useState('')
@@ -29,20 +47,6 @@ export function PaymentDetailsForm() {
       setNumero(stored.numero)
     }
   }, [stored])
-
-  if (!session.signedIn) {
-    return (
-      <Card className="mt-10">
-        <h3 className={H}>Mis datos de pago</h3>
-        <p className="mt-3 text-[15px] text-[var(--muted)]">
-          Inicia sesión para guardar los datos con los que recibirás pagos. Solo el comprador de una orden abierta podrá verlos.
-        </p>
-        <div className="mt-4">
-          <SignInButton />
-        </div>
-      </Card>
-    )
-  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault()
