@@ -24,6 +24,7 @@ vi.mock('@tanstack/react-query', () => ({
 vi.mock('@/lib/config', async () => ({
   CHAIN: { id: 84532 },
   MARKET_ADDRESS: '0x00000000000000000000000000000000000000d1',
+  DISPUTE_ADDRESS: '0x00000000000000000000000000000000000000d2',
 }))
 
 import { useMarketWrite } from './useMarketWrite'
@@ -103,5 +104,38 @@ describe('useMarketWrite', () => {
     await act(async () => { r = await result.current.markPaid(1n) })
     expect(r).toMatchObject({ ok: false, unconfirmed: true, error: 'Transacción enviada, confirmación pendiente', hash: '0xabc' })
     expect(m.invalidate).toHaveBeenCalledWith({ queryKey: ['ads'] })
+  })
+
+  it('vote escribe al módulo de disputas e invalida las consultas de disputa', async () => {
+    const { result } = renderHook(() => useMarketWrite())
+    let r: any
+    await act(async () => { r = await result.current.vote(3n, '0x00000000000000000000000000000000000000a1') })
+    expect(r.ok).toBe(true)
+    expect(m.simulate.mock.calls[0][1]).toMatchObject({
+      address: '0x00000000000000000000000000000000000000d2',
+      functionName: 'vote',
+      args: [3n, '0x00000000000000000000000000000000000000a1'],
+    })
+    expect(m.invalidate).toHaveBeenCalledWith({ queryKey: ['disputes'] })
+    expect(m.invalidate).toHaveBeenCalledWith({ queryKey: ['dispute'] })
+  })
+
+  it('resolveStaleDispute escribe al mercado', async () => {
+    const { result } = renderHook(() => useMarketWrite())
+    await act(async () => { await result.current.resolveStaleDispute(3n) })
+    expect(m.simulate.mock.calls[0][1]).toMatchObject({
+      address: '0x00000000000000000000000000000000000000d1',
+      functionName: 'resolveStaleDispute',
+      args: [3n],
+    })
+  })
+
+  it('vote en red equivocada no escribe', async () => {
+    m.account = { ...m.account, chainId: 1 }
+    const { result } = renderHook(() => useMarketWrite())
+    let r: any
+    await act(async () => { r = await result.current.vote(3n, '0x00000000000000000000000000000000000000a1') })
+    expect(r).toEqual({ ok: false, error: 'Cambia a Base Sepolia' })
+    expect(m.write).not.toHaveBeenCalled()
   })
 })

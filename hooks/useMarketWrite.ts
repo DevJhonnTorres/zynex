@@ -5,7 +5,8 @@ import { simulateContract, waitForTransactionReceipt } from 'wagmi/actions'
 import { useQueryClient } from '@tanstack/react-query'
 import { erc20Abi, type Abi, type Address, type Hash } from 'viem'
 import { MarketP2PAbi } from '@/lib/abi/MarketP2P'
-import { CHAIN, MARKET_ADDRESS } from '@/lib/config'
+import { DisputeModuleV2Abi } from '@/lib/abi/DisputeModuleV2'
+import { CHAIN, DISPUTE_ADDRESS, MARKET_ADDRESS } from '@/lib/config'
 import { PENDING_CONFIRMATION, mapWriteError } from '@/lib/write-errors'
 
 export type WriteResult =
@@ -14,7 +15,7 @@ export type WriteResult =
 
 export const WRONG_NETWORK_MESSAGE = 'Cambia a Base Sepolia'
 
-const READ_KEYS = ['ads', 'myAds', 'orders', 'order', 'erc20'] as const
+const READ_KEYS = ['ads', 'myAds', 'orders', 'order', 'disputes', 'dispute', 'erc20'] as const
 
 interface WriteParams {
   address: Address
@@ -102,6 +103,9 @@ export function useMarketWrite() {
     cancelOrder: (orderId: bigint) => market('cancelOrder', [orderId]),
     expireOrder: (orderId: bigint) => market('expireOrder', [orderId]),
     openDispute: (orderId: bigint) => market('openDispute', [orderId]),
+    vote: (orderId: bigint, winner: Address) =>
+      run({ address: DISPUTE_ADDRESS!, abi: DisputeModuleV2Abi as Abi, functionName: 'vote', args: [orderId, winner] }),
+    resolveStaleDispute: (orderId: bigint) => market('resolveStaleDispute', [orderId]),
     approve: (token: Address, amount: bigint) =>
       run({ address: token, abi: erc20Abi, functionName: 'approve', args: [MARKET_ADDRESS!, amount] }),
   }

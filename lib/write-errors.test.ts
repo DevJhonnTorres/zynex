@@ -15,6 +15,13 @@ describe('mapWriteError', () => {
     ['invalid state', 'La orden no está en un estado que permita esta acción'],
     ['pay deadline passed', 'El plazo de pago ya venció'],
     ['not maker', 'Solo el vendedor puede hacer esto'],
+    ['dispute not stale', 'La disputa aún no puede resolverse por vencimiento'],
+    ['already voted', 'Ya votaste en esta disputa'],
+    ['arbiter already voted', 'Otro árbitro ya votó en esta disputa'],
+    ['already resolved', 'La disputa ya fue resuelta'],
+    ['not a voter', 'Solo el comprador, el vendedor o un árbitro pueden votar'],
+    ['invalid winner', 'El ganador elegido no es válido'],
+    ['dispute not found', 'La disputa no existe'],
   ])('mapea "%s"', (reason, msg) => {
     expect(mapWriteError(revert(reason))).toBe(msg)
   })

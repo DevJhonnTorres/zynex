@@ -21,6 +21,8 @@ export const ORDER_STATE_LABELS: Record<OrderStateName, string> = {
 export const FEE_BPS = 100n
 export const MIN_FILL_BPS = 3000n
 export const MAX_FILLS = 3
+/** MarketP2P.DISPUTE_TIMEOUT (7 días) en segundos. */
+export const DISPUTE_TIMEOUT = 7n * 24n * 3600n
 
 export function orderStateName(n: number): OrderStateName {
   const s = STATES[n]

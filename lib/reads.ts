@@ -1,6 +1,7 @@
 import { getAbiItem, type Address } from 'viem'
 import { MarketP2PAbi } from '@/lib/abi/MarketP2P'
-import { DEPLOY_BLOCK, MARKET_ADDRESS, isConfigured } from '@/lib/config'
+import { DisputeModuleV2Abi } from '@/lib/abi/DisputeModuleV2'
+import { DEPLOY_BLOCK, DISPUTE_ADDRESS, MARKET_ADDRESS, isConfigured } from '@/lib/config'
 import { orderStateName, type OrderStateName } from '@/lib/market'
 
 /** El RPC público limita el rango de eth_getLogs: se recorre en tramos. */
@@ -32,6 +33,19 @@ export interface OrderView {
   disputeStart: bigint
 }
 
+export interface DisputeView {
+  buyer: Address
+  seller: Address
+  buyerVotes: number
+  sellerVotes: number
+  resolved: boolean
+}
+
+export interface VoteStatus {
+  hasVoted: boolean
+  isArbiter: boolean
+}
+
 /** Subconjunto del PublicClient de viem que usamos (facilita el fake en tests). */
 export interface ReadClient {
   getBlockNumber(): Promise<bigint>
@@ -41,6 +55,7 @@ export interface ReadClient {
 
 const adCreatedEvent = getAbiItem({ abi: MarketP2PAbi, name: 'AdCreated' })
 const orderOpenedEvent = getAbiItem({ abi: MarketP2PAbi, name: 'OrderOpened' })
+const disputeOpenedEvent = getAbiItem({ abi: MarketP2PAbi, name: 'DisputeOpened' })
 const tokenAllowedEvent = getAbiItem({ abi: MarketP2PAbi, name: 'TokenAllowed' })
 
 /** Tamaño mínimo de tramo al reducir por errores de rango/límite del RPC. */
@@ -181,4 +196,53 @@ export async function fetchAllowedTokens(client: ReadClient): Promise<Address[]>
     return ok === true
   })
   return candidates.filter((_, i) => confirmed[i])
+}
+
+/**
+ * Órdenes actualmente en disputa: ids desde los logs `DisputeOpened`, estado siempre
+ * desde `getOrder` (las ya resueltas se descartan).
+ */
+export async function fetchDisputedOrders(client: ReadClient): Promise<OrderView[]> {
+  if (!isConfigured()) return []
+  const latest = await client.getBlockNumber()
+  const logs = await scanLogs(client, disputeOpenedEvent, latest)
+  const ids = uniq(logs.map(l => l.args.orderId as bigint))
+    .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+  const orders = await mapLimit(ids, MAX_CONCURRENT_READS, id => readOrder(client, id))
+  return orders.filter(o => o.state === 'DISPUTED')
+}
+
+/** Estado de la disputa en el módulo (`getDispute`). */
+export async function fetchDispute(client: ReadClient, orderId: bigint): Promise<DisputeView> {
+  const r = await client.readContract({
+    address: DISPUTE_ADDRESS, abi: DisputeModuleV2Abi, functionName: 'getDispute', args: [orderId],
+  })
+  const [buyer, seller, buyerVotes, sellerVotes, resolved] = r as readonly [Address, Address, number | bigint, number | bigint, boolean]
+  return { buyer, seller, buyerVotes: Number(buyerVotes), sellerVotes: Number(sellerVotes), resolved: Boolean(resolved) }
+}
+
+/** ¿`account` tiene el rol de árbitro? (`hasRole(ARBITER_ROLE, account)` en el módulo). */
+export async function fetchIsArbiter(client: ReadClient, account: Address): Promise<boolean> {
+  const role = await client.readContract({
+    address: DISPUTE_ADDRESS, abi: DisputeModuleV2Abi, functionName: 'ARBITER_ROLE',
+  })
+  const has = await client.readContract({
+    address: DISPUTE_ADDRESS, abi: DisputeModuleV2Abi, functionName: 'hasRole', args: [role, account],
+  })
+  return has === true
+}
+
+/** Si `account` ya votó en la disputa y si es árbitro. */
+export async function fetchVoteStatus(
+  client: ReadClient,
+  orderId: bigint,
+  account: Address,
+): Promise<VoteStatus> {
+  const [voted, isArbiter] = await Promise.all([
+    client.readContract({
+      address: DISPUTE_ADDRESS, abi: DisputeModuleV2Abi, functionName: 'hasVoted', args: [orderId, account],
+    }),
+    fetchIsArbiter(client, account),
+  ])
+  return { hasVoted: voted === true, isArbiter }
 }

@@ -14,7 +14,7 @@ vi.mock('@/lib/config', () => ({
   isConfigured: () => cfg.configured,
 }))
 
-import { fetchAds, fetchOrdersFor, fetchOrder, fetchAllowedTokens } from './reads'
+import { fetchAds, fetchOrdersFor, fetchOrder, fetchAllowedTokens, fetchDisputedOrders, fetchDispute, fetchVoteStatus } from './reads'
 
 function adStruct(over: Record<string, unknown> = {}) {
   return {
@@ -38,6 +38,10 @@ interface FakeOpts {
   orders?: Record<string, ReturnType<typeof orderStruct>>
   tokenLogs?: { token: string; allowed: boolean; block: bigint }[]
   allowedView?: Record<string, boolean>
+  disputeLogs?: { orderId: bigint; by: string; block: bigint }[]
+  disputes?: Record<string, unknown>
+  voted?: Record<string, boolean>
+  arbiters?: string[]
 }
 function fakeClient(o: FakeOpts) {
   const getLogs = vi.fn(async (p: any) => {
@@ -61,12 +65,21 @@ function fakeClient(o: FakeOpts) {
         .filter(l => inRange(l.block))
         .map(l => ({ args: { token: l.token, allowed: l.allowed } }))
     }
+    if (p.event.name === 'DisputeOpened') {
+      return (o.disputeLogs ?? [])
+        .filter(l => inRange(l.block))
+        .map(l => ({ args: { orderId: l.orderId, by: l.by } }))
+    }
     return []
   })
   const readContract = vi.fn(async (p: any) => {
     if (p.functionName === 'getAd') return o.ads![String(p.args[0])]
     if (p.functionName === 'getOrder') return o.orders![String(p.args[0])]
     if (p.functionName === 'tokenAllowed') return o.allowedView![String(p.args[0])] ?? false
+    if (p.functionName === 'getDispute') return o.disputes![String(p.args[0])]
+    if (p.functionName === 'hasVoted') return o.voted?.[`${p.args[0]}:${p.args[1]}`] ?? false
+    if (p.functionName === 'ARBITER_ROLE') return '0xarbiter'
+    if (p.functionName === 'hasRole') return p.args[0] === '0xarbiter' && (o.arbiters ?? []).includes(p.args[1])
     throw new Error('unexpected ' + p.functionName)
   })
   const getBlockNumber = vi.fn(async () => o.latest)
@@ -278,5 +291,54 @@ describe('fetchAllowedTokens', () => {
     expect(c.getBlockNumber).toHaveBeenCalledTimes(1)
     const ranges = c.getLogs.mock.calls.map(([p]: any) => [p.fromBlock, p.toBlock])
     expect(ranges[0]).toEqual([100n, 10_099n])
+  })
+})
+
+describe('fetchDisputedOrders', () => {
+  it('returns [] without any RPC call when not configured', async () => {
+    cfg.configured = false
+    const c = fakeClient({ latest: 500n })
+    expect(await fetchDisputedOrders(c)).toEqual([])
+    expect(c.getBlockNumber).not.toHaveBeenCalled()
+    expect(c.getLogs).not.toHaveBeenCalled()
+    expect(c.readContract).not.toHaveBeenCalled()
+  })
+
+  it('keeps only orders whose CURRENT state is DISPUTED and dedupes ids', async () => {
+    const c = fakeClient({
+      latest: 500n,
+      disputeLogs: [
+        { orderId: 1n, by: ME, block: 120n },
+        { orderId: 1n, by: OTHER, block: 130n }, // duplicado
+        { orderId: 2n, by: ME, block: 140n },    // ya resuelta
+        { orderId: 3n, by: ME, block: 150n },
+      ],
+      orders: {
+        '1': orderStruct({ state: 6 }),
+        '2': orderStruct({ state: 7 }),
+        '3': orderStruct({ state: 6 }),
+      },
+    })
+    const res = await fetchDisputedOrders(c)
+    expect(res.map(o => o.id)).toEqual([1n, 3n])
+    expect(res.every(o => o.state === 'DISPUTED')).toBe(true)
+    expect(c.readContract.mock.calls.filter((x: any) => x[0].functionName === 'getOrder')).toHaveLength(3)
+  })
+})
+
+describe('fetchDispute / fetchVoteStatus', () => {
+  it('reads getDispute from the module', async () => {
+    const c = fakeClient({
+      latest: 1n,
+      disputes: { '4': [ME, OTHER, 1, 0, false] },
+    })
+    const d = await fetchDispute(c, 4n)
+    expect(d).toEqual({ buyer: ME, seller: OTHER, buyerVotes: 1, sellerVotes: 0, resolved: false })
+  })
+
+  it('reports hasVoted and arbiter role', async () => {
+    const c = fakeClient({ latest: 1n, voted: { [`4:${ME}`]: true }, arbiters: [OTHER] })
+    expect(await fetchVoteStatus(c, 4n, ME as `0x${string}`)).toEqual({ hasVoted: true, isArbiter: false })
+    expect(await fetchVoteStatus(c, 4n, OTHER as `0x${string}`)).toEqual({ hasVoted: false, isArbiter: true })
   })
 })
