@@ -7,6 +7,17 @@ const STATES: OrderStateName[] = [
   'CANCELLED', 'EXPIRED', 'DISPUTED', 'RESOLVED',
 ]
 
+export const ORDER_STATE_LABELS: Record<OrderStateName, string> = {
+  NONE: 'Sin orden',
+  WAITING_PAYMENT: 'Esperando pago',
+  PAID: 'Pagada',
+  RELEASED: 'Liberada',
+  CANCELLED: 'Cancelada',
+  EXPIRED: 'Expirada',
+  DISPUTED: 'En disputa',
+  RESOLVED: 'Resuelta',
+}
+
 export const FEE_BPS = 100n
 export const MIN_FILL_BPS = 3000n
 export const MAX_FILLS = 3

@@ -137,6 +137,10 @@ export async function fetchAdsByMaker(client: ReadClient, maker: Address): Promi
   return adsByIds(client, uniq(logs.map(l => l.args.adId as bigint)))
 }
 
+export async function fetchAd(client: ReadClient, id: bigint): Promise<AdView> {
+  return readAd(client, id)
+}
+
 export async function fetchOrder(client: ReadClient, id: bigint): Promise<OrderView> {
   return readOrder(client, id)
 }
