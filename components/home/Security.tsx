@@ -16,7 +16,7 @@ const ITEMS = [
   {
     Icon: ShieldCheckIcon,
     title: 'Comisión del 1% en el contrato',
-    text: 'La comisión está fijada en el contrato, con tope del 1%, y se descuenta solo cuando los fondos llegan al comprador.',
+    text: 'Comisión fijada en 1% dentro del contrato; se descuenta solo cuando los fondos llegan al comprador.',
   },
 ]
 

@@ -11,10 +11,10 @@ export function FinalCta() {
           Conecta tu wallet, elige un anuncio o publica el tuyo.
         </p>
         <div className="mt-8 flex flex-wrap justify-center gap-3">
-          <Button href="/comprar" size="lg" className="!border-white !bg-white !text-[var(--ink)] hover:!bg-[#e4e4e4]">
+          <Button href="/comprar" size="lg" className="!border-white !bg-white !text-[var(--ink)] hover:!bg-[var(--line)] focus-visible:!outline-white">
             Comprar
           </Button>
-          <Button href="/vender" variant="secondary" size="lg" className="!border-white !bg-transparent !text-white hover:!bg-white hover:!text-[var(--ink)]">
+          <Button href="/vender" variant="secondary" size="lg" className="!border-white !bg-transparent !text-white hover:!bg-white hover:!text-[var(--ink)] focus-visible:!outline-white">
             Vender
           </Button>
         </div>

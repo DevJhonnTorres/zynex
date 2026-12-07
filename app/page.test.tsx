@@ -34,4 +34,13 @@ describe('landing', () => {
     expect(screen.getAllByRole('link', { name: 'Comprar' }).length).toBeGreaterThanOrEqual(2)
     expect(container.querySelector('main')).toBeNull()
   })
+
+  it('los CTA del bloque oscuro tienen foco visible y el H1 no promete "sin intermediarios"', () => {
+    const { container } = render(<Home />)
+    expect(screen.getByRole('heading', { level: 1 })).not.toHaveTextContent(/sin intermediarios/i)
+    const cta = container.querySelector('section.bg-\\[var\\(--ink\\)\\]') as HTMLElement
+    const links = within(cta).getAllByRole('link')
+    expect(links).toHaveLength(2)
+    links.forEach(l => expect(l.className).toContain('focus-visible:!outline-white'))
+  })
 })

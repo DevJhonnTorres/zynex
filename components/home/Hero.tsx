@@ -12,7 +12,7 @@ export function Hero() {
             Mercado P2P · USDT con pesos colombianos
           </div>
           <h1 className="load-in" style={{ '--d': '80ms' } as React.CSSProperties}>
-            Compra y vende cripto, <em>sin intermediarios.</em>
+            Compra y vende cripto, <em>con escrow en contrato.</em>
           </h1>
           <p
             className="load-in mt-6 max-w-[560px] text-[17px] text-[var(--muted)]"
