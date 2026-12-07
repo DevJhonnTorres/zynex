@@ -261,4 +261,56 @@ describe('CreateAdForm', () => {
     expect(await screen.findByText('Este token no está permitido')).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /mis anuncios/i })).not.toBeInTheDocument()
   })
+
+  describe('precio: separador de miles y confirmación', () => {
+    const HINT = 'Escribe el precio sin separador de miles, p. ej. 4000'
+
+    it('"4.000" y "1.250.000" son inválidos y bloquean Aprobar y Publicar', () => {
+      state.position = { balance: 1000_000000n, allowance: 0n }
+      render(<CreateAdForm />)
+      for (const p of ['4.000', '1.250.000']) {
+        fill({ price: p })
+        expect(screen.getByText(HINT)).toBeInTheDocument()
+        expect(publish()).toBeDisabled()
+        expect(approveBtn()).toBeDisabled()
+      }
+    })
+
+    it('"4000", "4,25", "4.5" y "4.25" son válidos', () => {
+      render(<CreateAdForm />)
+      for (const p of ['4000', '4,25', '4.5', '4.25']) {
+        fill({ price: p })
+        expect(screen.queryByText(HINT)).not.toBeInTheDocument()
+        expect(publish()).toBeEnabled()
+      }
+      fill({ price: '4.250' })
+      expect(screen.getByText(HINT)).toBeInTheDocument()
+    })
+
+    it('precio inválido por miles bloquea Aprobar aunque lo demás sea válido', () => {
+      state.position = { balance: 1000_000000n, allowance: 0n }
+      render(<CreateAdForm />)
+      fill({ price: '4.000' })
+      fireEvent.click(approveBtn()!)
+      expect(state.approve).not.toHaveBeenCalled()
+    })
+
+    it('muestra la lectura con el total esperado: 10 USDT a 4000 = $40.000 COP', () => {
+      render(<CreateAdForm />)
+      fill({ qty: '10', price: '4000' })
+      expect(
+        screen.getByText('Venderás 10 USDT a $4.000 COP por USDT = $40.000 COP en total'),
+      ).toBeInTheDocument()
+    })
+
+    it('la lectura no aparece con precio vacío o inválido', () => {
+      render(<CreateAdForm />)
+      fill({ qty: '10', price: '' })
+      expect(screen.queryByText(/venderás/i)).not.toBeInTheDocument()
+      fill({ qty: '10', price: '4.000' })
+      expect(screen.queryByText(/venderás/i)).not.toBeInTheDocument()
+      fill({ qty: '', price: '4000' })
+      expect(screen.queryByText(/venderás/i)).not.toBeInTheDocument()
+    })
+  })
 })

@@ -12,6 +12,7 @@ import { useTokenInfo } from '@/hooks/useTokenInfo'
 import { useTokenPosition } from '@/hooks/useTokenPosition'
 import { parseAmount } from '@/lib/amount'
 import { isConfigured } from '@/lib/config'
+import { formatCop } from '@/lib/market'
 import { PAYMENT_METHODS } from '@/lib/payment-methods'
 
 /** El contrato guarda el precio en COP con 6 decimales por token entero. */
@@ -23,6 +24,17 @@ const WINDOW_ERROR = 'La ventana de pago debe estar entre 10 minutos y 48 horas'
 
 type Unit = 'minutos' | 'horas'
 const UNIT_SECONDS: Record<Unit, number> = { minutos: 60, horas: 3600 }
+
+const THOUSANDS_HINT = 'Escribe el precio sin separador de miles, p. ej. 4000'
+/** "4.000" / "1.250.000": un punto de miles, no un decimal. */
+const DOT_THOUSANDS = /^\d{1,3}(\.\d{3})+$/
+
+/** Precio COP (escala 1e6) para mostrar: miles con punto y coma decimal sin ceros sobrantes. */
+function formatPriceCop(priceE6: bigint): string {
+  const whole = (priceE6 / 1_000_000n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.')
+  const frac = (priceE6 % 1_000_000n).toString().padStart(6, '0').replace(/0+$/, '')
+  return frac ? `${whole},${frac}` : whole
+}
 
 const inputCls =
   'rounded-none border border-[var(--line)] bg-white px-4 py-3 font-mono text-[15px] outline-none focus:border-[var(--ink)]'
@@ -105,14 +117,22 @@ export function CreateAdForm() {
   const priceE6 = price && 'amount' in price ? price.amount : null
   const priceError = !priceTyped
     ? null
-    : price === null
+    : DOT_THOUSANDS.test(priceRaw.trim())
+      ? THOUSANDS_HINT
+      : price === null
       ? 'Ingresa un precio válido'
       : 'error' in price
         ? price.error
         : price.amount <= 0n
           ? 'Ingresa un precio mayor a cero'
           : null
-  const priceOk = priceE6 !== null && priceE6 > 0n
+  const priceOk =
+    priceE6 !== null && priceE6 > 0n && !DOT_THOUSANDS.test(priceRaw.trim())
+
+  const readBack =
+    amount !== null && amount > 0n && priceOk && priceE6 !== null && decimals !== undefined
+      ? `Venderás ${formatUnits(amount, decimals)} ${symbol} a $${formatPriceCop(priceE6)} COP por ${symbol} = $${formatCop(priceE6, amount, decimals)} COP en total`
+      : null
 
   const windowSeconds = parseWindow(windowRaw, unit)
   const windowError = windowSeconds === null ? WINDOW_ERROR : null
@@ -126,10 +146,10 @@ export function CreateAdForm() {
   const needsApprove =
     token !== undefined && amount !== null && amount > 0n && position !== undefined && position.allowance < amount
 
-  const baseReady = !notice && !pending && !done && token !== undefined && qtyOk
+  const baseReady = !notice && !pending && !done && token !== undefined && qtyOk && priceOk
   const canApprove = baseReady && needsApprove
   const canPublish =
-    baseReady && !needsApprove && priceOk && windowSeconds !== null && position !== undefined
+    baseReady && !needsApprove && windowSeconds !== null && position !== undefined
 
   async function doApprove() {
     if (!canApprove || token === undefined || amount === null) return
@@ -229,6 +249,7 @@ export function CreateAdForm() {
         />
       </label>
       {priceError && <Alert>{priceError}</Alert>}
+      {readBack && <p className="text-[14px] text-[var(--ink)]">{readBack}</p>}
 
       <label className="flex flex-col gap-2 text-[14px] text-[var(--ink)]">
         Método de pago
