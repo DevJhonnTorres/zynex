@@ -11,16 +11,13 @@ import { useTokenInfo } from '@/hooks/useTokenInfo'
 import { isConfigured } from '@/lib/config'
 import { formatDate, shortAddress } from '@/lib/format'
 import { ORDER_STATE_LABELS, calcFee, formatCop } from '@/lib/market'
+import { parseOrderId } from '@/lib/order-id'
 import { paymentMethodLabel } from '@/lib/payment-methods'
 import { Countdown } from './Countdown'
 import { OrderActions } from './OrderActions'
+import { PaymentDetailsPanel } from './PaymentDetailsPanel'
 
-/** Solo enteros decimales sin ceros a la izquierda y dentro de uint256; si no, undefined. */
-export function parseOrderId(raw: string): bigint | undefined {
-  if (!/^(0|[1-9]\d{0,77})$/.test(raw)) return undefined
-  const id = BigInt(raw)
-  return id < 2n ** 256n ? id : undefined
-}
+export { parseOrderId }
 
 const TERMINAL_NOTES: Record<string, string> = {
   RELEASED: 'Los fondos fueron liberados al comprador.',
@@ -150,14 +147,10 @@ export function OrderDetail({ rawId }: { rawId: string }) {
         </div>
       </Card>
 
-      {role === 'Comprador' && (o.state === 'WAITING_PAYMENT' || o.state === 'PAID') && (
-        <Card>
-          <h3 className="font-display text-[20px] font-medium tracking-[-0.02em]">Datos de pago del vendedor</h3>
-          <p className="mt-3 text-[15px] text-[var(--muted)]">
-            Los datos de pago se mostrarán al activar el inicio de sesión
-          </p>
-        </Card>
-      )}
+      {(role === 'Comprador' || role === 'Vendedor') &&
+        (o.state === 'WAITING_PAYMENT' || o.state === 'PAID' || o.state === 'DISPUTED') && (
+          <PaymentDetailsPanel orderId={o.id} role={role} />
+        )}
 
       <Card>
         <h3 className="mb-4 font-display text-[20px] font-medium tracking-[-0.02em]">Acciones</h3>

@@ -31,6 +31,11 @@ vi.mock('@/hooks/useAds', () => ({
 }))
 vi.mock('@/hooks/useTokenInfo', () => ({ useTokenInfo: () => ({ symbol: 'USDT', decimals: 6 }) }))
 vi.mock('./OrderActions', () => ({ OrderActions: () => <div>acciones</div> }))
+vi.mock('./PaymentDetailsPanel', () => ({
+  PaymentDetailsPanel: ({ orderId, role }: { orderId: bigint; role: string }) => (
+    <div>panel-pago {orderId.toString()} {role}</div>
+  ),
+}))
 
 import { OrderDetail, parseOrderId } from './OrderDetail'
 
@@ -78,7 +83,8 @@ describe('OrderDetail', () => {
     expect(screen.getByText('99 USDT')).toBeInTheDocument()
     expect(screen.getByText('$ 400.000 COP')).toBeInTheDocument()
     expect(screen.getByText('Nequi')).toBeInTheDocument()
-    expect(screen.getByText(/Los datos de pago se mostrarán al activar el inicio de sesión/)).toBeInTheDocument()
+    expect(screen.getByText('panel-pago 7 Comprador')).toBeInTheDocument()
+    expect(screen.queryByText(/se mostrarán al activar/)).toBeNull()
     expect(screen.getByText('acciones')).toBeInTheDocument()
   })
 
@@ -86,7 +92,23 @@ describe('OrderDetail', () => {
     state.address = '0x00000000000000000000000000000000000000c9'
     render(<OrderDetail rawId="7" />)
     expect(screen.getByText('Espectador')).toBeInTheDocument()
-    expect(screen.queryByText(/Los datos de pago/)).toBeNull()
+    expect(screen.queryByText(/panel-pago/)).toBeNull()
+  })
+
+  it('el vendedor y el comprador en PAID/DISPUTED ven el panel; en estados terminales no', () => {
+    state.address = SELLER
+    state.order = mk({ state: 'PAID' })
+    const { unmount } = render(<OrderDetail rawId="7" />)
+    expect(screen.getByText('panel-pago 7 Vendedor')).toBeInTheDocument()
+    unmount()
+    state.address = BUYER
+    state.order = mk({ state: 'DISPUTED' })
+    const r2 = render(<OrderDetail rawId="7" />)
+    expect(screen.getByText('panel-pago 7 Comprador')).toBeInTheDocument()
+    r2.unmount()
+    state.order = mk({ state: 'RELEASED' })
+    render(<OrderDetail rawId="7" />)
+    expect(screen.queryByText(/panel-pago/)).toBeNull()
   })
 
   it('DISPUTED enlaza a /disputas', () => {
