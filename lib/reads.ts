@@ -1,0 +1,119 @@
+import { getAbiItem, type Address } from 'viem'
+import { MarketP2PAbi } from '@/lib/abi/MarketP2P'
+import { DEPLOY_BLOCK, MARKET_ADDRESS, isConfigured } from '@/lib/config'
+import { orderStateName, type OrderStateName } from '@/lib/market'
+
+/** El RPC público limita el rango de eth_getLogs: se recorre en tramos. */
+export const LOG_CHUNK = 10_000n
+
+export interface AdView {
+  id: bigint
+  maker: Address
+  token: Address
+  active: boolean
+  fiat: `0x${string}`
+  paymentWindow: number
+  fills: number
+  paymentMethod: `0x${string}`
+  total: bigint
+  minFill: bigint
+  remaining: bigint
+  price: bigint
+}
+
+export interface OrderView {
+  id: bigint
+  adId: bigint
+  buyer: Address
+  amount: bigint
+  state: OrderStateName
+  payDeadline: bigint
+  confirmDeadline: bigint
+  disputeStart: bigint
+}
+
+/** Subconjunto del PublicClient de viem que usamos (facilita el fake en tests). */
+export interface ReadClient {
+  getBlockNumber(): Promise<bigint>
+  getLogs(params: any): Promise<any[]>
+  readContract(params: any): Promise<any>
+}
+
+const adCreatedEvent = getAbiItem({ abi: MarketP2PAbi, name: 'AdCreated' })
+const orderOpenedEvent = getAbiItem({ abi: MarketP2PAbi, name: 'OrderOpened' })
+
+async function scanLogs(
+  client: ReadClient,
+  event: unknown,
+  args?: Record<string, unknown>,
+): Promise<any[]> {
+  const latest = await client.getBlockNumber()
+  const out: any[] = []
+  for (let from = DEPLOY_BLOCK; from <= latest; from += LOG_CHUNK) {
+    const to = from + LOG_CHUNK - 1n < latest ? from + LOG_CHUNK - 1n : latest
+    const logs = await client.getLogs({
+      address: MARKET_ADDRESS,
+      event,
+      args,
+      fromBlock: from,
+      toBlock: to,
+    })
+    out.push(...logs)
+  }
+  return out
+}
+
+function uniq(ids: bigint[]): bigint[] {
+  return [...new Set(ids)]
+}
+
+async function readAd(client: ReadClient, id: bigint): Promise<AdView> {
+  const a = await client.readContract({
+    address: MARKET_ADDRESS, abi: MarketP2PAbi, functionName: 'getAd', args: [id],
+  })
+  return { ...a, id } as AdView
+}
+
+async function readOrder(client: ReadClient, id: bigint): Promise<OrderView> {
+  const o = await client.readContract({
+    address: MARKET_ADDRESS, abi: MarketP2PAbi, functionName: 'getOrder', args: [id],
+  })
+  return { ...o, id, state: orderStateName(Number(o.state)) } as OrderView
+}
+
+async function adsByIds(client: ReadClient, ids: bigint[]): Promise<AdView[]> {
+  return Promise.all(ids.map(id => readAd(client, id)))
+}
+
+/** Anuncios activos con saldo disponible. Estado siempre desde `getAd`. */
+export async function fetchAds(client: ReadClient): Promise<AdView[]> {
+  if (!isConfigured()) return []
+  const logs = await scanLogs(client, adCreatedEvent)
+  const ads = await adsByIds(client, uniq(logs.map(l => l.args.adId as bigint)))
+  return ads.filter(a => a.active && a.remaining > 0n)
+}
+
+/** Todos los anuncios creados por `maker` (incluye cerrados/agotados). */
+export async function fetchAdsByMaker(client: ReadClient, maker: Address): Promise<AdView[]> {
+  if (!isConfigured()) return []
+  const logs = await scanLogs(client, adCreatedEvent, { maker })
+  return adsByIds(client, uniq(logs.map(l => l.args.adId as bigint)))
+}
+
+export async function fetchOrder(client: ReadClient, id: bigint): Promise<OrderView> {
+  return readOrder(client, id)
+}
+
+/** Órdenes donde `account` es comprador o maker del anuncio. */
+export async function fetchOrdersFor(client: ReadClient, account: Address): Promise<OrderView[]> {
+  if (!isConfigured()) return []
+  const buyerLogs = await scanLogs(client, orderOpenedEvent, { buyer: account })
+  const adLogs = await scanLogs(client, adCreatedEvent, { maker: account })
+  const myAdIds = uniq(adLogs.map(l => l.args.adId as bigint))
+  const makerLogs = myAdIds.length
+    ? await scanLogs(client, orderOpenedEvent, { adId: myAdIds })
+    : []
+  const ids = uniq([...buyerLogs, ...makerLogs].map(l => l.args.orderId as bigint))
+    .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+  return Promise.all(ids.map(id => readOrder(client, id)))
+}

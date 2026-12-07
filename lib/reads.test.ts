@@ -1,0 +1,166 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+
+const MARKET = '0x1111111111111111111111111111111111111111'
+const DISPUTE = '0x2222222222222222222222222222222222222222'
+const ME = '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+const OTHER = '0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'
+
+type Cfg = { configured: boolean }
+const cfg: Cfg = { configured: true }
+vi.mock('@/lib/config', () => ({
+  get MARKET_ADDRESS() { return cfg.configured ? MARKET : undefined },
+  get DISPUTE_ADDRESS() { return cfg.configured ? DISPUTE : undefined },
+  DEPLOY_BLOCK: 100n,
+  isConfigured: () => cfg.configured,
+}))
+
+import { fetchAds, fetchOrdersFor, fetchOrder } from './reads'
+
+function adStruct(over: Record<string, unknown> = {}) {
+  return {
+    maker: OTHER, token: '0x3333333333333333333333333333333333333333', active: true,
+    fiat: '0x434f50', paymentWindow: 900, fills: 0, paymentMethod: '0x00',
+    total: 100n, minFill: 30n, remaining: 100n, price: 4000n * 1_000_000n, ...over,
+  }
+}
+function orderStruct(over: Record<string, unknown> = {}) {
+  return {
+    adId: 1n, buyer: ME, amount: 50n, state: 1, payDeadline: 10n, confirmDeadline: 0n,
+    disputeStart: 0n, ...over,
+  }
+}
+
+interface FakeOpts {
+  latest: bigint
+  adLogs?: { adId: bigint; maker: string; block: bigint }[]
+  orderLogs?: { orderId: bigint; adId: bigint; buyer: string; block: bigint }[]
+  ads?: Record<string, ReturnType<typeof adStruct>>
+  orders?: Record<string, ReturnType<typeof orderStruct>>
+}
+function fakeClient(o: FakeOpts) {
+  const getLogs = vi.fn(async (p: any) => {
+    const from = p.fromBlock as bigint, to = p.toBlock as bigint
+    const inRange = (b: bigint) => b >= from && b <= to
+    if (p.event.name === 'AdCreated') {
+      return (o.adLogs ?? [])
+        .filter(l => inRange(l.block) && (!p.args?.maker || p.args.maker === l.maker))
+        .map(l => ({ args: { adId: l.adId, maker: l.maker } }))
+    }
+    if (p.event.name === 'OrderOpened') {
+      const adIds: bigint[] | undefined = p.args?.adId
+      return (o.orderLogs ?? [])
+        .filter(l => inRange(l.block)
+          && (!p.args?.buyer || p.args.buyer === l.buyer)
+          && (!adIds || adIds.includes(l.adId)))
+        .map(l => ({ args: { orderId: l.orderId, adId: l.adId, buyer: l.buyer } }))
+    }
+    return []
+  })
+  const readContract = vi.fn(async (p: any) => {
+    if (p.functionName === 'getAd') return o.ads![String(p.args[0])]
+    if (p.functionName === 'getOrder') return o.orders![String(p.args[0])]
+    throw new Error('unexpected ' + p.functionName)
+  })
+  const getBlockNumber = vi.fn(async () => o.latest)
+  return { getLogs, readContract, getBlockNumber } as any
+}
+
+beforeEach(() => { cfg.configured = true })
+
+describe('fetchAds', () => {
+  it('returns [] without any RPC call when not configured', async () => {
+    cfg.configured = false
+    const c = fakeClient({ latest: 500n })
+    expect(await fetchAds(c)).toEqual([])
+    expect(c.getBlockNumber).not.toHaveBeenCalled()
+    expect(c.getLogs).not.toHaveBeenCalled()
+    expect(c.readContract).not.toHaveBeenCalled()
+  })
+
+  it('drops ads with remaining == 0 and inactive ones', async () => {
+    const c = fakeClient({
+      latest: 500n,
+      adLogs: [1n, 2n, 3n, 4n].map(id => ({ adId: id, maker: OTHER, block: 150n })),
+      ads: {
+        '1': adStruct(),
+        '2': adStruct({ remaining: 0n }),
+        '3': adStruct({ active: false }),
+        '4': adStruct({ remaining: 70n }),
+      },
+    })
+    const ads = await fetchAds(c)
+    expect(ads.map(a => a.id)).toEqual([1n, 4n])
+    expect(ads[1].remaining).toBe(70n)
+  })
+
+  it('scans from DEPLOY_BLOCK to latest in chunks of 10 000 blocks', async () => {
+    const c = fakeClient({ latest: 25_099n })
+    await fetchAds(c)
+    const ranges = c.getLogs.mock.calls.map(([p]: any) => [p.fromBlock, p.toBlock])
+    expect(ranges).toEqual([
+      [100n, 10_099n],
+      [10_100n, 20_099n],
+      [20_100n, 25_099n],
+    ])
+  })
+
+  it('dedupes ids and reads logs from chunks at boundaries', async () => {
+    const c = fakeClient({
+      latest: 10_200n,
+      adLogs: [
+        { adId: 1n, maker: OTHER, block: 10_099n },
+        { adId: 2n, maker: OTHER, block: 10_100n },
+      ],
+      ads: { '1': adStruct(), '2': adStruct() },
+    })
+    expect((await fetchAds(c)).map(a => a.id)).toEqual([1n, 2n])
+  })
+})
+
+describe('fetchOrdersFor', () => {
+  it('returns [] without RPC when not configured', async () => {
+    cfg.configured = false
+    const c = fakeClient({ latest: 500n })
+    expect(await fetchOrdersFor(c, ME)).toEqual([])
+    expect(c.getLogs).not.toHaveBeenCalled()
+  })
+
+  it('returns orders where account is buyer or maker, with state from views', async () => {
+    const c = fakeClient({
+      latest: 500n,
+      adLogs: [{ adId: 7n, maker: ME, block: 120n }],
+      orderLogs: [
+        { orderId: 1n, adId: 1n, buyer: ME, block: 130n },     // I am buyer
+        { orderId: 2n, adId: 7n, buyer: OTHER, block: 140n },  // I am maker
+        { orderId: 3n, adId: 9n, buyer: OTHER, block: 150n },  // unrelated
+      ],
+      orders: {
+        '1': orderStruct({ adId: 1n, buyer: ME, state: 2 }),
+        '2': orderStruct({ adId: 7n, buyer: OTHER, state: 1 }),
+      },
+    })
+    const orders = await fetchOrdersFor(c, ME as `0x${string}`)
+    expect(orders.map(o => o.id)).toEqual([1n, 2n])
+    expect(orders[0].state).toBe('PAID')
+    expect(orders[1].state).toBe('WAITING_PAYMENT')
+  })
+
+  it('does not duplicate an order where the account is both buyer and maker', async () => {
+    const c = fakeClient({
+      latest: 500n,
+      adLogs: [{ adId: 7n, maker: ME, block: 120n }],
+      orderLogs: [{ orderId: 5n, adId: 7n, buyer: ME, block: 130n }],
+      orders: { '5': orderStruct({ adId: 7n, buyer: ME }) },
+    })
+    expect((await fetchOrdersFor(c, ME as `0x${string}`)).map(o => o.id)).toEqual([5n])
+  })
+})
+
+describe('fetchOrder', () => {
+  it('reads a single order via getOrder and maps the state name', async () => {
+    const c = fakeClient({ latest: 1n, orders: { '9': orderStruct({ state: 3 }) } })
+    const o = await fetchOrder(c, 9n)
+    expect(o.id).toBe(9n)
+    expect(o.state).toBe('RELEASED')
+  })
+})
