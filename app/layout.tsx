@@ -21,7 +21,7 @@ const geistMono = localFont({
 
 export const metadata: Metadata = {
   title: 'Zynex P2P — Compra y vende USDT con COP',
-  description: 'Mercado P2P de USDT con pesos colombianos vía Nequi. Fondos en custodia del contrato, sin intermediarios.',
+  description: 'Mercado P2P de USDT con pesos colombianos (Nequi, Bancolombia, Daviplata). Los fondos quedan en un contrato de escrow. Beta en Base Sepolia.',
 }
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

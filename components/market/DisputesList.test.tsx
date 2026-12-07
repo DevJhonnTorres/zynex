@@ -57,6 +57,7 @@ describe('DisputesList', () => {
     render(<DisputesList />)
     expect(screen.getByText(/no hay disputas abiertas/i)).toBeInTheDocument()
     expect(screen.getByText(/rol de árbitro/i)).toBeInTheDocument()
+    expect(screen.getByRole('img').getAttribute('src')).toContain('empty-orders.png')
   })
 
   it('desconectado pide conectar la wallet', () => {

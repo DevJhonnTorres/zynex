@@ -6,6 +6,7 @@ import { formatUnits } from 'viem'
 import { AlertIcon } from '@primer/octicons-react'
 import { Badge } from '@/components/ui/Badge'
 import { Card } from '@/components/ui/Card'
+import { EmptyState } from '@/components/ui/EmptyState'
 import { publicClient } from '@/hooks/publicClient'
 import { useDisputedOrders, useIsArbiter } from '@/hooks/useDisputes'
 import { useTokenInfo } from '@/hooks/useTokenInfo'
@@ -93,13 +94,12 @@ export function DisputesList() {
 
   if (rows.length === 0) {
     return (
-      <div className="flex flex-col gap-2 text-[15px] text-[var(--muted)]">
-        <p>No hay disputas abiertas para esta cuenta.</p>
-        <p>
-          Aquí ves las disputas en las que participas como comprador o vendedor. Las cuentas con rol de árbitro
-          ven todas las disputas abiertas.
-        </p>
-      </div>
+      <EmptyState
+        image="empty-orders"
+        alt="Estantería con carpetas, sin disputas abiertas"
+        title="No hay disputas abiertas para esta cuenta"
+        description="Aquí ves las disputas en las que participas como comprador o vendedor. Las cuentas con rol de árbitro ven todas las disputas abiertas."
+      />
     )
   }
   return (

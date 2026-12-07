@@ -65,6 +65,7 @@ describe('MyAdsList', () => {
     render(<MyAdsList />)
     expect(screen.getByText(/aún no has publicado anuncios/i)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /publicar un anuncio/i })).toHaveAttribute('href', '/vender')
+    expect(screen.getByRole('img').getAttribute('src')).toContain('empty-ads.png')
   })
 
   it('muestra estado, total, remanente, compras y método', () => {

@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react'
 import { AlertIcon } from '@primer/octicons-react'
 import { AdCard } from '@/components/market/AdCard'
 import { Card } from '@/components/ui/Card'
+import { EmptyState } from '@/components/ui/EmptyState'
 import { useAds } from '@/hooks/useAds'
 import { useTokenInfo } from '@/hooks/useTokenInfo'
 import { isConfigured } from '@/lib/config'
@@ -76,7 +77,13 @@ export function BuyList() {
       {isLoading && <p className="text-[15px] text-[var(--muted)]">Cargando anuncios…</p>}
       {isError && <p className="text-[15px]">No se pudieron cargar los anuncios. Inténtalo de nuevo.</p>}
       {!isLoading && !isError && filtered.length === 0 && (
-        <p className="text-[15px] text-[var(--muted)]">No hay anuncios disponibles por ahora.</p>
+        <EmptyState
+          image="empty-ads"
+          alt="Estantes de almacén con cajas, aún sin anuncios"
+          title="Aún no hay anuncios"
+          description="Cuando alguien publique un anuncio de venta lo verás aquí."
+          action={{ label: 'Publicar un anuncio', href: '/vender' }}
+        />
       )}
       <div className="flex flex-col gap-4">
         {filtered.map(ad => (

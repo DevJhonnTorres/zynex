@@ -5,6 +5,7 @@ import { formatUnits } from 'viem'
 import { AlertIcon, ChevronRightIcon } from '@primer/octicons-react'
 import { Badge } from '@/components/ui/Badge'
 import { Card } from '@/components/ui/Card'
+import { EmptyState } from '@/components/ui/EmptyState'
 import { useAd } from '@/hooks/useAds'
 import { useOrders } from '@/hooks/useOrders'
 import { useTokenInfo } from '@/hooks/useTokenInfo'
@@ -87,12 +88,13 @@ export function OrdersList() {
   const sorted = [...(orders ?? [])].sort((a, b) => (a.id < b.id ? 1 : a.id > b.id ? -1 : 0))
   if (sorted.length === 0) {
     return (
-      <p className="text-[15px] text-[var(--muted)]">
-        Aún no tienes órdenes.{' '}
-        <Link href="/comprar" className="underline">
-          Ver anuncios
-        </Link>
-      </p>
+      <EmptyState
+        image="empty-orders"
+        alt="Estantería con carpetas, aún sin órdenes"
+        title="Aún no tienes órdenes"
+        description="Cuando compres o vendas, tus órdenes aparecerán aquí."
+        action={{ label: 'Ver anuncios', href: '/comprar' }}
+      />
     )
   }
   const asBuyer = sorted.filter(o => o.buyer.toLowerCase() === me)

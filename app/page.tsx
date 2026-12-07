@@ -1,8 +1,15 @@
+import { Hero } from '@/components/home/Hero'
+import { HowItWorks } from '@/components/home/HowItWorks'
+import { Security } from '@/components/home/Security'
+import { FinalCta } from '@/components/home/FinalCta'
+
 export default function Home() {
   return (
-    <div className="mx-auto max-w-3xl p-8">
-      <h1 className="text-2xl font-semibold">Zynex P2P</h1>
-      <p className="mt-2 text-[var(--muted)]">Mercado P2P en construcción.</p>
-    </div>
+    <>
+      <Hero />
+      <HowItWorks />
+      <Security />
+      <FinalCta />
+    </>
   )
 }

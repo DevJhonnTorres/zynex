@@ -1,12 +1,12 @@
 'use client'
 import { useState } from 'react'
-import Link from 'next/link'
 import { useAccount } from 'wagmi'
 import { formatUnits } from 'viem'
 import { AlertIcon } from '@primer/octicons-react'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
+import { EmptyState } from '@/components/ui/EmptyState'
 import { useMyAds } from '@/hooks/useAds'
 import { useMarketWrite } from '@/hooks/useMarketWrite'
 import { useTokenInfo } from '@/hooks/useTokenInfo'
@@ -138,12 +138,13 @@ export function MyAdsList() {
       {isLoading && <p className="text-[15px] text-[var(--muted)]">Cargando tus anuncios…</p>}
       {isError && <p className="text-[15px]">No se pudieron cargar tus anuncios. Inténtalo de nuevo.</p>}
       {!isLoading && !isError && sorted.length === 0 && (
-        <p className="text-[15px] text-[var(--muted)]">
-          Aún no has publicado anuncios.{' '}
-          <Link href="/vender" className="underline">
-            Publicar un anuncio
-          </Link>
-        </p>
+        <EmptyState
+          image="empty-ads"
+          alt="Estantes de almacén con cajas, aún sin anuncios"
+          title="Aún no has publicado anuncios"
+          description="Publica uno para vender cripto a cambio de pesos colombianos."
+          action={{ label: 'Publicar un anuncio', href: '/vender' }}
+        />
       )}
       {sorted.map(ad => (
         <MyAdCard key={ad.id.toString()} ad={ad} />
