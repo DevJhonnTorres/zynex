@@ -122,4 +122,43 @@ describe('OrderDetail', () => {
     render(<OrderDetail rawId="7" />)
     expect(screen.getAllByText('Liberada').length).toBeGreaterThan(0)
   })
+
+  describe('avisos del plazo de pago', () => {
+    const DEADLINE = 1_800_000_000
+    const WARN = /Quedan menos de 5 minutos: si tu transacción se confirma después del plazo, fallará/
+    const EXPIRED = /El plazo venció\. Si ya pagaste, contacta al vendedor y revisa que tu pago llegó; esta orden solo puede expirar\./
+
+    it('a menos de 5 minutos del plazo el comprador ve la advertencia', () => {
+      state.order = mk({ payDeadline: BigInt(DEADLINE) })
+      render(<OrderDetail rawId="7" now={DEADLINE - 299} />)
+      expect(screen.getByText(WARN)).toBeInTheDocument()
+      expect(screen.queryByText(EXPIRED)).toBeNull()
+    })
+
+    it('con 5 minutos o más no hay aviso', () => {
+      state.order = mk({ payDeadline: BigInt(DEADLINE) })
+      render(<OrderDetail rawId="7" now={DEADLINE - 300} />)
+      expect(screen.queryByText(WARN)).toBeNull()
+      expect(screen.queryByText(EXPIRED)).toBeNull()
+    })
+
+    it('vencido el plazo el comprador ve el mensaje de contactar al vendedor', () => {
+      state.order = mk({ payDeadline: BigInt(DEADLINE) })
+      render(<OrderDetail rawId="7" now={DEADLINE + 1} />)
+      expect(screen.getByText(EXPIRED)).toBeInTheDocument()
+      expect(screen.queryByText(WARN)).toBeNull()
+    })
+
+    it('el vendedor y los estados distintos de WAITING_PAYMENT no ven los avisos', () => {
+      state.address = SELLER
+      state.order = mk({ payDeadline: BigInt(DEADLINE) })
+      const { unmount } = render(<OrderDetail rawId="7" now={DEADLINE - 10} />)
+      expect(screen.queryByText(WARN)).toBeNull()
+      unmount()
+      state.address = BUYER
+      state.order = mk({ state: 'PAID', payDeadline: BigInt(DEADLINE) })
+      render(<OrderDetail rawId="7" now={DEADLINE + 100} />)
+      expect(screen.queryByText(EXPIRED)).toBeNull()
+    })
+  })
 })

@@ -22,4 +22,12 @@ describe('ui', () => {
     expect(screen.getByText('01')).toBeInTheDocument()
     expect(screen.getByText('Mercado')).toBeInTheDocument()
   })
+
+  it('SectionHeading usa h2 por defecto y h1 con level="h1"', () => {
+    const { rerender } = render(<SectionHeading eyebrow="Mercado" title="Anuncios" />)
+    expect(screen.getByRole('heading', { level: 2, name: 'Anuncios' })).toBeInTheDocument()
+    rerender(<SectionHeading level="h1" eyebrow="Mercado" title="Anuncios" />)
+    expect(screen.getByRole('heading', { level: 1, name: 'Anuncios' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { level: 2 })).toBeNull()
+  })
 })

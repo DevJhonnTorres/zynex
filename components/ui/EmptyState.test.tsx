@@ -24,4 +24,10 @@ describe('EmptyState', () => {
     render(<EmptyState image="empty-orders" alt="Archivador" title="Nada" />)
     expect(screen.queryByRole('link')).toBeNull()
   })
+
+  it('el título es un h2 (no salta niveles bajo el h1 de la página)', () => {
+    render(<EmptyState image="empty-orders" alt="Archivador" title="Nada" />)
+    expect(screen.getByRole('heading', { level: 2, name: 'Nada' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { level: 3 })).toBeNull()
+  })
 })

@@ -2,6 +2,7 @@
 import { useMemo, useState } from 'react'
 import { AlertIcon } from '@primer/octicons-react'
 import { AdCard } from '@/components/market/AdCard'
+import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { useAds } from '@/hooks/useAds'
@@ -76,7 +77,22 @@ export function BuyList() {
 
       {isLoading && <p className="text-[15px] text-[var(--muted)]">Cargando anuncios…</p>}
       {isError && <p className="text-[15px]">No se pudieron cargar los anuncios. Inténtalo de nuevo.</p>}
-      {!isLoading && !isError && filtered.length === 0 && (
+      {!isLoading && !isError && filtered.length === 0 && (ads ?? []).length > 0 && (
+        <div className="flex flex-col items-center gap-4 border border-dashed border-[var(--line)] px-6 py-10 text-center">
+          <h2 className="font-display text-[24px] font-medium tracking-[-0.03em]">Ningún anuncio coincide con los filtros</h2>
+          <Button
+            variant="secondary"
+            onClick={() => {
+              setToken('')
+              setMin('')
+              setMax('')
+            }}
+          >
+            Limpiar filtros
+          </Button>
+        </div>
+      )}
+      {!isLoading && !isError && (ads ?? []).length === 0 && (
         <EmptyState
           image="empty-ads"
           alt="Estantes de almacén con cajas, aún sin anuncios"

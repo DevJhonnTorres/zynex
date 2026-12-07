@@ -11,7 +11,7 @@ const ITEMS = [
   {
     Icon: LawIcon,
     title: 'Disputas con árbitro (2 de 3 votos)',
-    text: 'Si comprador y vendedor no se ponen de acuerdo, cualquiera puede abrir una disputa que se resuelve por votación de 2 de 3.',
+    text: 'Si comprador y vendedor no se ponen de acuerdo, solo una orden pagada puede disputarse: el vendedor en cualquier momento y el comprador tras la ventana de confirmación de 4 horas. Se resuelve por votación de 2 de 3.',
   },
   {
     Icon: ShieldCheckIcon,

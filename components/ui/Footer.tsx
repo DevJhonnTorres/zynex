@@ -20,7 +20,7 @@ export function Footer() {
               ZYNEX P2P
             </Link>
             <p className="max-w-[340px] text-[16px] leading-[1.7] text-[var(--muted)]">
-              Mercado P2P de USDT con pesos colombianos. Los fondos quedan en custodia del contrato hasta que ambas partes confirman.
+              Mercado P2P de USDT con pesos colombianos. Los fondos quedan en custodia del contrato hasta que el vendedor confirma el pago o se resuelve una disputa.
             </p>
           </div>
 

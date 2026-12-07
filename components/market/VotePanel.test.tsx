@@ -114,7 +114,7 @@ describe('VotePanel', () => {
   it('confirmar vota por el vendedor y muestra el efecto', async () => {
     renderPanel(BUYER)
     fireEvent.click(screen.getByRole('button', { name: 'A favor del vendedor' }))
-    expect(screen.getByText(/el monto vuelve al vendedor sin comisión/i)).toBeInTheDocument()
+    expect(screen.getByText(/el monto vuelve al anuncio \(se lista de nuevo si el anuncio sigue activo\) y solo llega a la wallet del vendedor si el anuncio está cerrado; sin comisión/i)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Confirmar voto' }))
     await waitFor(() => expect(write.vote).toHaveBeenCalledWith(7n, SELLER))
   })
@@ -159,7 +159,7 @@ describe('VotePanel', () => {
     expect(write.resolveStaleDispute).not.toHaveBeenCalled()
     expect(screen.getByText(/no se puede deshacer/i)).toBeInTheDocument()
     expect(screen.getByText(/anula cualquier voto pendiente/i)).toBeInTheDocument()
-    expect(screen.getByText(/el monto vuelve al vendedor, sin comisión/i)).toBeInTheDocument()
+    expect(screen.getByText(/el monto vuelve al anuncio \(se lista de nuevo si sigue activo\) y solo llega a la wallet del vendedor si el anuncio está cerrado; sin comisión/i)).toBeInTheDocument()
   })
 
   it('plazo vencido: confirmar llama una sola vez con el id, aun con doble clic', async () => {

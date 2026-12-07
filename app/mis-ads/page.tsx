@@ -8,7 +8,7 @@ export const metadata: Metadata = { title: 'Mis anuncios — Zynex P2P' }
 export default function MisAdsPage() {
   return (
     <section className="mx-auto max-w-[1200px] px-5 py-14 md:py-20">
-      <SectionHeading eyebrow="Mercado" title="Mis anuncios" />
+      <SectionHeading level="h1" eyebrow="Mercado" title="Mis anuncios" />
       <MyAdsList />
       <PaymentDetailsForm />
     </section>

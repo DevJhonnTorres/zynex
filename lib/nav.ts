@@ -3,4 +3,5 @@ export const NAV_LINKS = [
   { label: 'Vender', href: '/vender' },
   { label: 'Mis anuncios', href: '/mis-ads' },
   { label: 'Órdenes', href: '/ordenes' },
+  { label: 'Disputas', href: '/disputas' },
 ]

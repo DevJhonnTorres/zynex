@@ -7,7 +7,7 @@ export const metadata: Metadata = { title: 'Comprar USDT — Zynex P2P' }
 export default function ComprarPage() {
   return (
     <section className="mx-auto max-w-[1200px] px-5 py-14 md:py-20">
-      <SectionHeading eyebrow="Mercado" title="Compra USDT con COP" />
+      <SectionHeading level="h1" eyebrow="Mercado" title="Compra USDT con COP" />
       <BuyList />
     </section>
   )

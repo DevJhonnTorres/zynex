@@ -13,7 +13,7 @@ import { formatDate, shortAddress } from '@/lib/format'
 import { ORDER_STATE_LABELS, calcFee, formatCop } from '@/lib/market'
 import { parseOrderId } from '@/lib/order-id'
 import { paymentMethodLabel } from '@/lib/payment-methods'
-import { Countdown } from './Countdown'
+import { Countdown, useNowSec } from './Countdown'
 import { OrderActions } from './OrderActions'
 import { PaymentDetailsPanel } from './PaymentDetailsPanel'
 
@@ -41,7 +41,10 @@ function NotFound({ message }: { message: string }) {
   )
 }
 
-export function OrderDetail({ rawId }: { rawId: string }) {
+const WARN_SECONDS = 5 * 60
+
+export function OrderDetail({ rawId, now }: { rawId: string; /** Reloj inyectable (segundos unix) para pruebas. */ now?: number }) {
+  const nowSec = useNowSec(now)
   const id = parseOrderId(rawId)
   const { address } = useAccount()
   const order = useOrder(id)
@@ -123,16 +126,28 @@ export function OrderDetail({ rawId }: { rawId: string }) {
         <div className="mt-3 flex flex-col gap-2 text-[15px]">
           {o.state === 'WAITING_PAYMENT' && (
             <p>
-              Tiempo para pagar: <Countdown target={Number(o.payDeadline)} />
+              Tiempo para pagar: <Countdown target={Number(o.payDeadline)} now={now} />
               <span className="block text-[13px] text-[var(--muted)]">
                 Vence el {formatDate(Number(o.payDeadline))}
               </span>
             </p>
           )}
+          {o.state === 'WAITING_PAYMENT' && role === 'Comprador' && Number(o.payDeadline) - nowSec > 0 && Number(o.payDeadline) - nowSec < WARN_SECONDS && (
+            <p role="alert" className="flex items-start gap-2 text-[14px]">
+              <AlertIcon size={16} className="mt-0.5 shrink-0" />
+              Quedan menos de 5 minutos: si tu transacción se confirma después del plazo, fallará
+            </p>
+          )}
+          {o.state === 'WAITING_PAYMENT' && role === 'Comprador' && Number(o.payDeadline) - nowSec <= 0 && (
+            <p role="alert" className="flex items-start gap-2 text-[14px]">
+              <AlertIcon size={16} className="mt-0.5 shrink-0" />
+              El plazo venció. Si ya pagaste, contacta al vendedor y revisa que tu pago llegó; esta orden solo puede expirar.
+            </p>
+          )}
           {o.state === 'PAID' && (
             <p>
               El vendedor tiene hasta {formatDate(Number(o.confirmDeadline))} para confirmar:{' '}
-              <Countdown target={Number(o.confirmDeadline)} />
+              <Countdown target={Number(o.confirmDeadline)} now={now} />
             </p>
           )}
           {o.state === 'DISPUTED' && (

@@ -43,4 +43,10 @@ describe('landing', () => {
     expect(links).toHaveLength(2)
     links.forEach(l => expect(l.className).toContain('focus-visible:!outline-white'))
   })
+
+  it('describe con precisión quién puede disputar', () => {
+    render(<Home />)
+    expect(screen.queryByText(/cualquiera puede abrir una disputa/i)).toBeNull()
+    expect(screen.getByText(/solo una orden pagada puede disputarse/i)).toBeInTheDocument()
+  })
 })

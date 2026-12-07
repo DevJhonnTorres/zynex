@@ -124,7 +124,7 @@ export function VotePanel({ order, account, now }: VotePanelProps) {
           <p className="text-[14px]">
             {active === 'buyer'
               ? 'Si gana el comprador: el comprador recibe el monto menos 1% de comisión.'
-              : 'Si gana el vendedor: el monto vuelve al vendedor sin comisión.'}
+              : 'Si gana el vendedor: el monto vuelve al anuncio (se lista de nuevo si el anuncio sigue activo) y solo llega a la wallet del vendedor si el anuncio está cerrado; sin comisión.'}
           </p>
           <p className="flex items-start gap-2 text-[14px] text-[var(--muted)]">
             <AlertIcon size={16} className="mt-0.5 shrink-0" />
@@ -156,7 +156,7 @@ export function VotePanel({ order, account, now }: VotePanelProps) {
             </div>
             <ul className="list-disc pl-5 text-[13px] text-[var(--muted)]">
               <li>Si gana el comprador, el comprador recibe el monto menos 1% de comisión.</li>
-              <li>Si gana el vendedor, el monto vuelve al vendedor sin comisión.</li>
+              <li>Si gana el vendedor, el monto vuelve al anuncio (se lista de nuevo si el anuncio sigue activo) y solo llega a la wallet del vendedor si el anuncio está cerrado; sin comisión.</li>
             </ul>
           </div>
         )
@@ -179,7 +179,7 @@ export function VotePanel({ order, account, now }: VotePanelProps) {
               <p className="font-medium text-[14px]">¿Resolver la disputa por plazo vencido?</p>
               <p className="text-[14px]">Esta acción no se puede deshacer.</p>
               <p className="text-[14px]">Anula cualquier voto pendiente: aunque haya votos a favor del comprador, la disputa se cierra de inmediato.</p>
-              <p className="text-[14px]">Gana el vendedor (maker): el monto vuelve al vendedor, sin comisión.</p>
+              <p className="text-[14px]">Gana el vendedor (maker): el monto vuelve al anuncio (se lista de nuevo si sigue activo) y solo llega a la wallet del vendedor si el anuncio está cerrado; sin comisión.</p>
               <div className="flex flex-wrap gap-3">
                 <Button onClick={() => void resolveStale()} disabled={wrongNetwork || pending}>
                   {pending ? 'Resolviendo…' : 'Confirmar resolución por plazo vencido'}
