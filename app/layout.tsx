@@ -1,21 +1,40 @@
 import type { Metadata } from 'next'
-import { Geist, Geist_Mono } from 'next/font/google'
+import localFont from 'next/font/local'
+import { Space_Grotesk, Inter } from 'next/font/google'
 import { Web3Provider } from '@/components/providers/Web3Provider'
+import { Navbar } from '@/components/ui/Navbar'
+import { Footer } from '@/components/ui/Footer'
 import './globals.css'
 
-const geistSans = Geist({ variable: '--font-geist-sans', subsets: ['latin'] })
-const geistMono = Geist_Mono({ variable: '--font-geist-mono', subsets: ['latin'] })
+const spaceGrotesk = Space_Grotesk({
+  subsets: ['latin'],
+  weight: ['300', '400', '500', '600', '700'],
+  variable: '--font-space-grotesk',
+  display: 'swap',
+})
+const inter = Inter({ subsets: ['latin'], variable: '--font-inter', display: 'swap' })
+const geistMono = localFont({
+  src: './fonts/GeistMonoVF.woff',
+  variable: '--font-geist-mono',
+  weight: '100 900',
+})
 
 export const metadata: Metadata = {
-  title:       'Zynex P2P — Exchange descentralizado Colombia',
-  description: 'Compra y vende USDT con COP vía Nequi. Sin custodia centralizada.',
+  title: 'Zynex P2P — Compra y vende USDT con COP',
+  description: 'Mercado P2P de USDT con pesos colombianos vía Nequi. Fondos en custodia del contrato, sin intermediarios.',
 }
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="es" className={`${geistSans.variable} ${geistMono.variable} h-full`}>
-      <body className="min-h-full bg-[#0a0a0a] text-white antialiased">
-        <Web3Provider>{children}</Web3Provider>
+    <html lang="es">
+      <body className={`${spaceGrotesk.variable} ${inter.variable} ${geistMono.variable} antialiased`}>
+        <Web3Provider>
+          <div className="flex min-h-screen flex-col">
+            <Navbar />
+            <main className="flex-1">{children}</main>
+            <Footer />
+          </div>
+        </Web3Provider>
       </body>
     </html>
   )
