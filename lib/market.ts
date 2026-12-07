@@ -41,7 +41,7 @@ export function validateFill(
   if (ad.fills >= MAX_FILLS - 1 && amount !== ad.remaining) {
     return 'Esta es la última compra permitida: debes tomar todo el saldo restante'
   }
-  if (amount < ad.minFill && ad.remaining > ad.minFill) {
+  if (amount !== ad.remaining && amount < ad.minFill) {
     return 'El monto es menor al mínimo por compra'
   }
   return null
@@ -59,17 +59,16 @@ export function availableActions(
   const me = account.toLowerCase()
   const isBuyer = me === order.buyer.toLowerCase()
   const isSeller = me === ad.maker.toLowerCase()
-  if (!isBuyer && !isSeller) return []
   const state = typeof order.state === 'number' ? orderStateName(order.state) : order.state
   const now = BigInt(Math.floor(nowSec))
   const actions: OrderAction[] = []
 
+  // expireOrder es permissionless: cualquier cuenta conectada puede expirar.
+  if (state === 'WAITING_PAYMENT' && now > order.payDeadline) return ['expire']
+  if (!isBuyer && !isSeller) return []
+
   if (state === 'WAITING_PAYMENT') {
-    if (now <= order.payDeadline) {
-      if (isBuyer) actions.push('markPaid', 'cancel')
-    } else {
-      actions.push('expire')
-    }
+    if (isBuyer) actions.push('markPaid', 'cancel')
   } else if (state === 'PAID') {
     if (isSeller) actions.push('release', 'openDispute')
     else if (now > order.confirmDeadline) actions.push('openDispute')

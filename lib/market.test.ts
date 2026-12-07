@@ -47,6 +47,10 @@ describe('validateFill', () => {
     expect(validateFill({ ...base, fills: 2 }, 400n * E6)).toBeTypeOf('string')
     expect(validateFill({ ...base, fills: 2 }, 1000n * E6)).toBeNull()
   })
+  it('rejects below min when remaining < minFill and amount < remaining', () => {
+    expect(validateFill({ remaining: 100n * E6, minFill: 300n * E6, fills: 0 }, 50n * E6)).toBeTypeOf('string')
+    expect(validateFill({ remaining: 100n * E6, minFill: 300n * E6, fills: 1 }, 50n * E6)).toBeTypeOf('string')
+  })
   it('rejects above remaining', () => expect(validateFill(base, 1001n * E6)).toBeTypeOf('string'))
 })
 
@@ -67,6 +71,11 @@ describe('availableActions', () => {
   })
   it('buyer in PAID after confirmDeadline: openDispute', () => {
     expect(availableActions(order('PAID'), ad, BUYER, 2001)).toEqual(['openDispute'])
+  })
+  it('stranger can expire after the deadline, nothing before', () => {
+    expect(availableActions(order('WAITING_PAYMENT'), ad, OTHER, 1001)).toEqual(['expire'])
+    expect(availableActions(order('WAITING_PAYMENT'), ad, OTHER, 999)).toEqual([])
+    expect(availableActions(order('WAITING_PAYMENT'), ad, undefined, 1001)).toEqual([])
   })
   it('no account or stranger: none', () => {
     expect(availableActions(order('PAID'), ad, undefined, 1500)).toEqual([])
