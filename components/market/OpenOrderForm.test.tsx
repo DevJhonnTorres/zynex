@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import type { AdView } from '@/lib/reads'
 
 const state = {
+  orders: [] as { adId: bigint; state: string }[],
   address: '0x00000000000000000000000000000000000000b1' as string | undefined,
   wrongNetwork: false,
   openOrder: vi.fn(),
@@ -17,6 +18,9 @@ vi.mock('@/hooks/useMarketWrite', () => ({
     wrongNetwork: state.wrongNetwork,
     pending: false,
   }),
+}))
+vi.mock('@/hooks/useOrders', () => ({
+  useOrders: () => ({ data: state.orders }),
 }))
 vi.mock('@/hooks/useTokenInfo', () => ({
   useTokenInfo: () => ({ symbol: 'USDT', decimals: 6 }),
@@ -51,6 +55,7 @@ function type(value: string) {
 beforeEach(() => {
   state.address = '0x00000000000000000000000000000000000000b1'
   state.wrongNetwork = false
+  state.orders = []
   state.openOrder = vi.fn().mockResolvedValue({ ok: true, hash: '0x1' })
 })
 
@@ -109,5 +114,37 @@ describe('OpenOrderForm', () => {
     render(<OpenOrderForm ad={ad()} />)
     expect(screen.getByText(/no puedes comprar en tu propio anuncio/i)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /abrir orden/i })).not.toBeInTheDocument()
+  })
+
+  it('rechaza más decimales que el token sin redondear', () => {
+    render(<OpenOrderForm ad={ad()} />)
+    type('500.0000005')
+    expect(screen.getByText('Máximo 6 decimales')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /abrir orden/i })).toBeDisabled()
+  })
+
+  it('orden abierta propia en el anuncio bloquea el envío', () => {
+    state.orders = [{ adId: 1n, state: 'PAID' }]
+    render(<OpenOrderForm ad={ad()} />)
+    type('500')
+    expect(screen.getByText('Ya tienes una orden abierta en este anuncio')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /abrir orden/i })).toBeDisabled()
+  })
+
+  it('una orden terminal o de otro anuncio no bloquea', () => {
+    state.orders = [{ adId: 1n, state: 'RELEASED' }, { adId: 2n, state: 'PAID' }]
+    render(<OpenOrderForm ad={ad()} />)
+    type('500')
+    expect(screen.getByRole('button', { name: /abrir orden/i })).toBeEnabled()
+  })
+
+  it('anuncio inactivo o con 3 compras deshabilita', () => {
+    const { unmount } = render(<OpenOrderForm ad={ad({ active: false })} />)
+    type('500')
+    expect(screen.getByRole('button', { name: /abrir orden/i })).toBeDisabled()
+    unmount()
+    render(<OpenOrderForm ad={ad({ fills: 3 })} />)
+    type('500')
+    expect(screen.getByRole('button', { name: /abrir orden/i })).toBeDisabled()
   })
 })

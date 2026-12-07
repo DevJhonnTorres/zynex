@@ -6,24 +6,33 @@ import { formatUnits, parseUnits } from 'viem'
 import { AlertIcon, CheckCircleIcon } from '@primer/octicons-react'
 import { Button } from '@/components/ui/Button'
 import { useMarketWrite } from '@/hooks/useMarketWrite'
+import { useOrders } from '@/hooks/useOrders'
 import { useTokenInfo } from '@/hooks/useTokenInfo'
-import { calcFee, formatCop, validateFill } from '@/lib/market'
+import { MAX_FILLS, calcFee, formatCop, validateFill } from '@/lib/market'
 import type { AdView } from '@/lib/reads'
 
-function parseAmount(raw: string, decimals: number): bigint | null {
+type Parsed = { amount: bigint } | { error: string } | null
+
+/** Nunca redondea: más decimales de los que soporta el token es un error. */
+function parseAmount(raw: string, decimals: number): Parsed {
   const v = raw.trim().replace(',', '.')
   if (!/^\d*\.?\d*$/.test(v) || v === '' || v === '.') return null
+  const frac = v.split('.')[1] ?? ''
+  if (frac.length > decimals) return { error: `Máximo ${decimals} decimales` }
   try {
-    return parseUnits(v, decimals)
+    return { amount: parseUnits(v, decimals) }
   } catch {
     return null
   }
 }
 
+const TERMINAL_OPEN = ['WAITING_PAYMENT', 'PAID', 'DISPUTED']
+
 export function OpenOrderForm({ ad }: { ad: AdView }) {
   const { address } = useAccount()
   const { openOrder, wrongNetwork, pending } = useMarketWrite()
   const token = useTokenInfo(ad.token)
+  const { data: myOrders } = useOrders(address)
   const [raw, setRaw] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [done, setDone] = useState(false)
@@ -39,16 +48,28 @@ export function OpenOrderForm({ ad }: { ad: AdView }) {
 
   const decimals = token?.decimals
   const symbol = token?.symbol ?? ''
-  const amount = decimals === undefined ? null : parseAmount(raw, decimals)
+  const parsed = decimals === undefined ? null : parseAmount(raw, decimals)
+  const amount = parsed && 'amount' in parsed ? parsed.amount : null
   const typed = raw.trim() !== ''
   const fillError =
     typed && decimals !== undefined
-      ? amount === null
+      ? parsed === null
         ? 'Ingresa un monto válido'
-        : validateFill(ad, amount)
+        : 'error' in parsed
+          ? parsed.error
+          : validateFill(ad, parsed.amount)
       : null
   const valid = amount !== null && fillError === null
-  const notice = !address ? 'Conecta tu wallet' : wrongNetwork ? 'Cambia a Base Sepolia' : null
+  const hasOpenOrder = (myOrders ?? []).some(
+    o => o.adId === ad.id && TERMINAL_OPEN.includes(o.state),
+  )
+  const blocked =
+    ad.active === false || ad.fills >= MAX_FILLS
+      ? 'Este anuncio ya no está disponible'
+      : hasOpenOrder
+        ? 'Ya tienes una orden abierta en este anuncio'
+        : null
+  const notice = !address ? 'Conecta tu wallet' : wrongNetwork ? 'Cambia a Base Sepolia' : blocked
   const canSubmit = valid && !notice && !pending && !done
 
   async function submit() {
