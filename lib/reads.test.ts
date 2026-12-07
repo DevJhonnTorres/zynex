@@ -14,7 +14,7 @@ vi.mock('@/lib/config', () => ({
   isConfigured: () => cfg.configured,
 }))
 
-import { fetchAds, fetchOrdersFor, fetchOrder } from './reads'
+import { fetchAds, fetchOrdersFor, fetchOrder, fetchAllowedTokens } from './reads'
 
 function adStruct(over: Record<string, unknown> = {}) {
   return {
@@ -36,6 +36,8 @@ interface FakeOpts {
   orderLogs?: { orderId: bigint; adId: bigint; buyer: string; block: bigint }[]
   ads?: Record<string, ReturnType<typeof adStruct>>
   orders?: Record<string, ReturnType<typeof orderStruct>>
+  tokenLogs?: { token: string; allowed: boolean; block: bigint }[]
+  allowedView?: Record<string, boolean>
 }
 function fakeClient(o: FakeOpts) {
   const getLogs = vi.fn(async (p: any) => {
@@ -54,11 +56,17 @@ function fakeClient(o: FakeOpts) {
           && (!adIds || adIds.includes(l.adId)))
         .map(l => ({ args: { orderId: l.orderId, adId: l.adId, buyer: l.buyer } }))
     }
+    if (p.event.name === 'TokenAllowed') {
+      return (o.tokenLogs ?? [])
+        .filter(l => inRange(l.block))
+        .map(l => ({ args: { token: l.token, allowed: l.allowed } }))
+    }
     return []
   })
   const readContract = vi.fn(async (p: any) => {
     if (p.functionName === 'getAd') return o.ads![String(p.args[0])]
     if (p.functionName === 'getOrder') return o.orders![String(p.args[0])]
+    if (p.functionName === 'tokenAllowed') return o.allowedView![String(p.args[0])] ?? false
     throw new Error('unexpected ' + p.functionName)
   })
   const getBlockNumber = vi.fn(async () => o.latest)
@@ -227,5 +235,48 @@ describe('fix round 1', () => {
     expect(await fetchAds(c)).toHaveLength(30)
     expect(max).toBeLessThanOrEqual(8)
     expect(max).toBeGreaterThan(1)
+  })
+})
+
+describe('fetchAllowedTokens', () => {
+  const T1 = '0x3333333333333333333333333333333333333333'
+  const T2 = '0x4444444444444444444444444444444444444444'
+  const T3 = '0x5555555555555555555555555555555555555555'
+
+  it('returns [] without any RPC call when not configured', async () => {
+    cfg.configured = false
+    const c = fakeClient({ latest: 500n })
+    expect(await fetchAllowedTokens(c)).toEqual([])
+    expect(c.getBlockNumber).not.toHaveBeenCalled()
+    expect(c.getLogs).not.toHaveBeenCalled()
+    expect(c.readContract).not.toHaveBeenCalled()
+  })
+
+  it('keeps the last state per token and confirms with the tokenAllowed view', async () => {
+    const c = fakeClient({
+      latest: 500n,
+      tokenLogs: [
+        { token: T1, allowed: true, block: 110n },
+        { token: T2, allowed: true, block: 120n },
+        { token: T2, allowed: false, block: 130n }, // desactivado después
+        { token: T3, allowed: true, block: 140n },
+      ],
+      allowedView: { [T1]: true, [T2]: false, [T3]: false }, // la vista manda sobre el log
+    })
+    expect(await fetchAllowedTokens(c)).toEqual([T1])
+    const viewCalls = c.readContract.mock.calls.map(([p]: any) => p.args[0])
+    expect(viewCalls).not.toContain(T2) // último estado false: no hace falta confirmar
+  })
+
+  it('uses a single getBlockNumber and scans in chunks from DEPLOY_BLOCK', async () => {
+    const c = fakeClient({
+      latest: 25_099n,
+      tokenLogs: [{ token: T1, allowed: true, block: 10_150n }],
+      allowedView: { [T1]: true },
+    })
+    expect(await fetchAllowedTokens(c)).toEqual([T1])
+    expect(c.getBlockNumber).toHaveBeenCalledTimes(1)
+    const ranges = c.getLogs.mock.calls.map(([p]: any) => [p.fromBlock, p.toBlock])
+    expect(ranges[0]).toEqual([100n, 10_099n])
   })
 })

@@ -41,6 +41,7 @@ export interface ReadClient {
 
 const adCreatedEvent = getAbiItem({ abi: MarketP2PAbi, name: 'AdCreated' })
 const orderOpenedEvent = getAbiItem({ abi: MarketP2PAbi, name: 'OrderOpened' })
+const tokenAllowedEvent = getAbiItem({ abi: MarketP2PAbi, name: 'TokenAllowed' })
 
 /** Tamaño mínimo de tramo al reducir por errores de rango/límite del RPC. */
 export const MIN_LOG_CHUNK = 500n
@@ -153,4 +154,27 @@ export async function fetchOrdersFor(client: ReadClient, account: Address): Prom
   const ids = uniq([...buyerLogs, ...makerLogs].map(l => l.args.orderId as bigint))
     .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
   return mapLimit(ids, MAX_CONCURRENT_READS, id => readOrder(client, id))
+}
+
+/**
+ * Tokens permitidos para crear anuncios: último estado por token según los logs
+ * `TokenAllowed`, confirmado con la vista `tokenAllowed` (la vista manda).
+ */
+export async function fetchAllowedTokens(client: ReadClient): Promise<Address[]> {
+  if (!isConfigured()) return []
+  const latest = await client.getBlockNumber()
+  const logs = await scanLogs(client, tokenAllowedEvent, latest)
+  const last = new Map<string, { token: Address; allowed: boolean }>()
+  for (const l of logs) {
+    const token = l.args.token as Address
+    last.set(token.toLowerCase(), { token, allowed: Boolean(l.args.allowed) })
+  }
+  const candidates = [...last.values()].filter(t => t.allowed).map(t => t.token)
+  const confirmed = await mapLimit(candidates, MAX_CONCURRENT_READS, async token => {
+    const ok = await client.readContract({
+      address: MARKET_ADDRESS, abi: MarketP2PAbi, functionName: 'tokenAllowed', args: [token],
+    })
+    return ok === true
+  })
+  return candidates.filter((_, i) => confirmed[i])
 }

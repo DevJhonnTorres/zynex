@@ -1,0 +1,264 @@
+import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { stringToHex } from 'viem'
+import { PAYMENT_METHODS } from '@/lib/payment-methods'
+
+const TOKEN = '0x00000000000000000000000000000000000000c1'
+const state = {
+  address: '0x00000000000000000000000000000000000000b1' as string | undefined,
+  wrongNetwork: false,
+  configured: true,
+  allowed: [TOKEN] as string[],
+  position: { balance: 1000_000000n, allowance: 0n } as { balance: bigint; allowance: bigint } | undefined,
+  createAd: vi.fn(),
+  approve: vi.fn(),
+}
+
+vi.mock('wagmi', () => ({
+  useAccount: () => ({ address: state.address, isConnected: Boolean(state.address) }),
+}))
+vi.mock('@/lib/config', () => ({
+  isConfigured: () => state.configured,
+}))
+vi.mock('@/hooks/useMarketWrite', () => ({
+  useMarketWrite: () => ({
+    createAd: state.createAd,
+    approve: state.approve,
+    wrongNetwork: state.wrongNetwork,
+    pending: false,
+  }),
+}))
+vi.mock('@/hooks/useAllowedTokens', () => ({
+  useAllowedTokens: () => ({ data: state.allowed, isLoading: false, isError: false }),
+}))
+vi.mock('@/hooks/useTokenInfo', () => ({
+  useTokenInfo: () => ({ symbol: 'USDT', decimals: 6 }),
+}))
+vi.mock('@/hooks/useTokenPosition', () => ({
+  useTokenPosition: () => ({ data: state.position }),
+}))
+
+import { CreateAdForm } from './CreateAdForm'
+
+function fill(o: { token?: string; qty?: string; price?: string; window?: string; unit?: string } = {}) {
+  const v = { token: TOKEN, qty: '100', price: '4000', window: '30', unit: 'minutos', ...o }
+  fireEvent.change(screen.getByLabelText(/^token$/i), { target: { value: v.token } })
+  fireEvent.change(screen.getByLabelText(/cantidad/i), { target: { value: v.qty } })
+  fireEvent.change(screen.getByLabelText(/precio/i), { target: { value: v.price } })
+  fireEvent.change(screen.getByLabelText(/unidad/i), { target: { value: v.unit } })
+  fireEvent.change(screen.getByLabelText(/ventana de pago/i), { target: { value: v.window } })
+}
+const publish = () => screen.getByRole('button', { name: /^publicar/i })
+const approveBtn = () => screen.queryByRole('button', { name: /^aprobar/i })
+
+beforeEach(() => {
+  state.address = '0x00000000000000000000000000000000000000b1'
+  state.wrongNetwork = false
+  state.configured = true
+  state.allowed = [TOKEN]
+  state.position = { balance: 1000_000000n, allowance: 1000_000000n }
+  state.createAd = vi.fn().mockResolvedValue({ ok: true, hash: '0x1' })
+  state.approve = vi.fn().mockResolvedValue({ ok: true, hash: '0x2' })
+})
+
+describe('CreateAdForm', () => {
+  it('formulario válido con allowance suficiente envía createAd con los valores exactos', async () => {
+    render(<CreateAdForm />)
+    fill()
+    expect(approveBtn()).not.toBeInTheDocument()
+    expect(publish()).toBeEnabled()
+    fireEvent.click(publish())
+    await waitFor(() => expect(state.createAd).toHaveBeenCalledTimes(1))
+    expect(state.createAd).toHaveBeenCalledWith(
+      TOKEN,
+      100_000000n,
+      stringToHex('COP', { size: 3 }),
+      4000_000000n,
+      PAYMENT_METHODS[0].id,
+      1800,
+    )
+    expect(await screen.findByRole('link', { name: /mis anuncios/i })).toHaveAttribute('href', '/mis-ads')
+  })
+
+  it('exige un token permitido seleccionado', () => {
+    render(<CreateAdForm />)
+    fill({ token: '' })
+    expect(publish()).toBeDisabled()
+    fireEvent.click(publish())
+    expect(state.createAd).not.toHaveBeenCalled()
+  })
+
+  it('sin tokens permitidos avisa y no deja publicar', () => {
+    state.allowed = []
+    render(<CreateAdForm />)
+    expect(screen.getByText(/no hay tokens permitidos/i)).toBeInTheDocument()
+    expect(publish()).toBeDisabled()
+  })
+
+  it('cantidad cero o vacía bloquea', () => {
+    render(<CreateAdForm />)
+    fill({ qty: '0' })
+    expect(screen.getByText(/cantidad mayor a cero/i)).toBeInTheDocument()
+    expect(publish()).toBeDisabled()
+    fill({ qty: '' })
+    expect(publish()).toBeDisabled()
+  })
+
+  it('más decimales que el token bloquea sin redondear', () => {
+    render(<CreateAdForm />)
+    fill({ qty: '1.0000001' })
+    expect(screen.getByText('Máximo 6 decimales')).toBeInTheDocument()
+    expect(publish()).toBeDisabled()
+  })
+
+  it('precio cero, vacío o con más de 6 decimales bloquea', () => {
+    render(<CreateAdForm />)
+    fill({ price: '0' })
+    expect(screen.getByText(/precio mayor a cero/i)).toBeInTheDocument()
+    expect(publish()).toBeDisabled()
+    fill({ price: '' })
+    expect(publish()).toBeDisabled()
+    fill({ price: '1.0000001' })
+    expect(screen.getByText('Máximo 6 decimales')).toBeInTheDocument()
+    expect(publish()).toBeDisabled()
+  })
+
+  it('precio con 6 decimales se escala por 1e6 sin redondeo', async () => {
+    render(<CreateAdForm />)
+    fill({ price: '3999.123456' })
+    fireEvent.click(publish())
+    await waitFor(() => expect(state.createAd).toHaveBeenCalled())
+    expect(state.createAd.mock.calls[0][3]).toBe(3999_123456n)
+  })
+
+  it('ventana: bordes exactos 10 min y 48 h válidos; 9 min y 49 h no', async () => {
+    render(<CreateAdForm />)
+    fill({ window: '10', unit: 'minutos' })
+    expect(publish()).toBeEnabled()
+    fill({ window: '9', unit: 'minutos' })
+    expect(publish()).toBeDisabled()
+    expect(screen.getByText(/entre 10 minutos y 48 horas/i)).toBeInTheDocument()
+    fill({ window: '48', unit: 'horas' })
+    expect(publish()).toBeEnabled()
+    fill({ window: '49', unit: 'horas' })
+    expect(publish()).toBeDisabled()
+    fill({ window: '2880', unit: 'minutos' })
+    expect(publish()).toBeEnabled()
+    fill({ window: '2881', unit: 'minutos' })
+    expect(publish()).toBeDisabled()
+    fill({ window: '0', unit: 'horas' })
+    expect(publish()).toBeDisabled()
+    fill({ window: '1.5', unit: 'horas' })
+    expect(publish()).toBeDisabled()
+  })
+
+  it('envía la ventana en segundos (48 h = 172800, 10 min = 600)', async () => {
+    render(<CreateAdForm />)
+    fill({ window: '48', unit: 'horas' })
+    fireEvent.click(publish())
+    await waitFor(() => expect(state.createAd).toHaveBeenCalled())
+    expect(state.createAd.mock.calls[0][5]).toBe(172800)
+  })
+
+  it('cantidad mayor al saldo bloquea', () => {
+    state.position = { balance: 50_000000n, allowance: 1000_000000n }
+    render(<CreateAdForm />)
+    fill({ qty: '50.000001' })
+    expect(screen.getByText(/saldo insuficiente/i)).toBeInTheDocument()
+    expect(publish()).toBeDisabled()
+    fill({ qty: '50' })
+    expect(publish()).toBeEnabled()
+  })
+
+  it('muestra el saldo y la aprobación actual del token', () => {
+    state.position = { balance: 1234_500000n, allowance: 10_000000n }
+    render(<CreateAdForm />)
+    fill()
+    expect(screen.getByText(/saldo.*1234\.5 USDT/i)).toBeInTheDocument()
+    expect(screen.getByText(/aprobado.*10 USDT/i)).toBeInTheDocument()
+  })
+
+  it('allowance menor que la cantidad: muestra Aprobar antes de Publicar y no envía createAd', async () => {
+    state.position = { balance: 1000_000000n, allowance: 99_999999n }
+    render(<CreateAdForm />)
+    fill({ qty: '100' })
+    const a = approveBtn()
+    expect(a).toBeInTheDocument()
+    expect(a).toBeEnabled()
+    expect(publish()).toBeDisabled()
+    // Aprobar viene antes de Publicar en el DOM
+    expect(a!.compareDocumentPosition(publish()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    fireEvent.click(publish())
+    fireEvent.submit(publish().closest('form')!)
+    expect(state.createAd).not.toHaveBeenCalled()
+  })
+
+  it('aprueba exactamente la cantidad, nunca ilimitado', async () => {
+    state.position = { balance: 1000_000000n, allowance: 0n }
+    render(<CreateAdForm />)
+    fill({ qty: '123.456789' })
+    fireEvent.click(approveBtn()!)
+    await waitFor(() => expect(state.approve).toHaveBeenCalledTimes(1))
+    expect(state.approve).toHaveBeenCalledWith(TOKEN, 123_456789n)
+    expect(state.createAd).not.toHaveBeenCalled()
+  })
+
+  it('aprobar con cantidad inválida o mayor al saldo no envía nada', () => {
+    state.position = { balance: 50_000000n, allowance: 0n }
+    render(<CreateAdForm />)
+    fill({ qty: '100' })
+    expect(approveBtn()).toBeDisabled()
+    fireEvent.click(approveBtn()!)
+    expect(state.approve).not.toHaveBeenCalled()
+  })
+
+  it('con la allowance cargando (desconocida) no permite aprobar ni publicar', () => {
+    state.position = undefined
+    render(<CreateAdForm />)
+    fill()
+    expect(publish()).toBeDisabled()
+    expect(approveBtn()).not.toBeInTheDocument()
+  })
+
+  it('error de approve se muestra y no se publica', async () => {
+    state.position = { balance: 1000_000000n, allowance: 0n }
+    state.approve = vi.fn().mockResolvedValue({ ok: false, error: 'Rechazaste la transacción en tu wallet' })
+    render(<CreateAdForm />)
+    fill()
+    fireEvent.click(approveBtn()!)
+    expect(await screen.findByText('Rechazaste la transacción en tu wallet')).toBeInTheDocument()
+    expect(state.createAd).not.toHaveBeenCalled()
+  })
+
+  it('red equivocada deshabilita con el aviso', () => {
+    state.wrongNetwork = true
+    render(<CreateAdForm />)
+    fill()
+    expect(screen.getByText('Cambia a Base Sepolia')).toBeInTheDocument()
+    expect(publish()).toBeDisabled()
+  })
+
+  it('wallet desconectada deshabilita con el aviso', () => {
+    state.address = undefined
+    render(<CreateAdForm />)
+    fill()
+    expect(screen.getByText('Conecta tu wallet')).toBeInTheDocument()
+    expect(publish()).toBeDisabled()
+  })
+
+  it('no configurado muestra el aviso y ningún formulario', () => {
+    state.configured = false
+    render(<CreateAdForm />)
+    expect(screen.getByText(/aún no está configurada/i)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^publicar/i })).not.toBeInTheDocument()
+  })
+
+  it('error de createAd se muestra y no marca como publicado', async () => {
+    state.createAd = vi.fn().mockResolvedValue({ ok: false, error: 'Este token no está permitido' })
+    render(<CreateAdForm />)
+    fill()
+    fireEvent.click(publish())
+    expect(await screen.findByText('Este token no está permitido')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /mis anuncios/i })).not.toBeInTheDocument()
+  })
+})

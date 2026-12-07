@@ -14,7 +14,7 @@ export type WriteResult =
 
 export const WRONG_NETWORK_MESSAGE = 'Cambia a Base Sepolia'
 
-const READ_KEYS = ['ads', 'myAds', 'orders', 'order'] as const
+const READ_KEYS = ['ads', 'myAds', 'orders', 'order', 'erc20'] as const
 
 interface WriteParams {
   address: Address

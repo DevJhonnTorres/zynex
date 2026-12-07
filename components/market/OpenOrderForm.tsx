@@ -2,29 +2,15 @@
 import { useState } from 'react'
 import Link from 'next/link'
 import { useAccount } from 'wagmi'
-import { formatUnits, parseUnits } from 'viem'
+import { formatUnits } from 'viem'
 import { AlertIcon, CheckCircleIcon } from '@primer/octicons-react'
 import { Button } from '@/components/ui/Button'
 import { useMarketWrite } from '@/hooks/useMarketWrite'
 import { useOrders } from '@/hooks/useOrders'
 import { useTokenInfo } from '@/hooks/useTokenInfo'
+import { parseAmount } from '@/lib/amount'
 import { MAX_FILLS, calcFee, formatCop, validateFill } from '@/lib/market'
 import type { AdView } from '@/lib/reads'
-
-type Parsed = { amount: bigint } | { error: string } | null
-
-/** Nunca redondea: más decimales de los que soporta el token es un error. */
-function parseAmount(raw: string, decimals: number): Parsed {
-  const v = raw.trim().replace(',', '.')
-  if (!/^\d*\.?\d*$/.test(v) || v === '' || v === '.') return null
-  const frac = v.split('.')[1] ?? ''
-  if (frac.length > decimals) return { error: `Máximo ${decimals} decimales` }
-  try {
-    return { amount: parseUnits(v, decimals) }
-  } catch {
-    return null
-  }
-}
 
 const TERMINAL_OPEN = ['WAITING_PAYMENT', 'PAID', 'DISPUTED']
 
