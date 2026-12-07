@@ -224,10 +224,45 @@ describe('fix round 1', () => {
     const sizes: bigint[] = []
     c.getLogs.mockImplementation(async (p: any) => {
       sizes.push((p.toBlock as bigint) - (p.fromBlock as bigint) + 1n)
-      throw new Error('boom')
+      throw new Error('query exceeds max block range')
     })
-    await expect(fetchAds(c)).rejects.toThrow('boom')
+    await expect(fetchAds(c)).rejects.toThrow('max block range')
     expect(sizes[sizes.length - 1]).toBe(500n)
+  })
+
+  it.each([
+    ['429 status', Object.assign(new Error('HTTP request failed.'), { status: 429 })],
+    ['rate limit text', new Error('Too Many Requests: rate limit exceeded')],
+    ['timeout', Object.assign(new Error('The request took too long to respond.'), { name: 'TimeoutError' })],
+    ['fetch failure', new TypeError('fetch failed')],
+    ['unknown', new Error('boom')],
+  ])('rethrows %s immediately without shrinking or retrying', async (_n, err) => {
+    const c = fakeClient({ latest: 9_999n })
+    c.getLogs.mockImplementation(async () => {
+      throw err
+    })
+    await expect(fetchAds(c)).rejects.toBe(err)
+    expect(c.getLogs).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    'query exceeds max results 10000',
+    'eth_getLogs is limited to a 10,000 block range',
+    'query returned more than 10000 results',
+    'Log response size exceeded',
+  ])('range/limit error "%s" still shrinks the chunk', async msg => {
+    const c = fakeClient({ latest: 9_999n, adLogs: [{ adId: 1n, maker: OTHER, block: 9_000n }], ads: { '1': adStruct() } })
+    const inner = c.getLogs.getMockImplementation()!
+    let failed = 0
+    c.getLogs.mockImplementation(async (p: any) => {
+      if ((p.toBlock as bigint) - (p.fromBlock as bigint) + 1n > 5_000n) {
+        failed++
+        throw new Error(msg)
+      }
+      return inner(p)
+    })
+    expect((await fetchAds(c)).map(a => a.id)).toEqual([1n])
+    expect(failed).toBeGreaterThan(0)
   })
 
   it('never runs more than 8 reads at once', async () => {

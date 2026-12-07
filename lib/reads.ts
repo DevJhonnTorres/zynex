@@ -62,9 +62,34 @@ const tokenAllowedEvent = getAbiItem({ abi: MarketP2PAbi, name: 'TokenAllowed' }
 export const MIN_LOG_CHUNK = 500n
 export const MAX_CONCURRENT_READS = 8
 
+function errorText(err: unknown): string {
+  const parts: string[] = []
+  let e: any = err
+  for (let i = 0; e && i < 4; i++, e = e.cause) {
+    parts.push(String(e.message ?? ''), String(e.shortMessage ?? ''), String(e.details ?? ''), String(e.name ?? ''))
+    if (e.status !== undefined) parts.push(`status ${e.status}`)
+  }
+  return parts.join(' ')
+}
+
+// Límite de peticiones o fallo de red: reducir el tramo solo multiplicaría las llamadas.
+const THROTTLE_OR_NETWORK_RE =
+  /\b429\b|rate.?limit|too many requests|timeout|timed out|fetch failed|failed to fetch|network|econn|enotfound|socket|http request failed/i
+// El RPC rechaza el tamaño de la consulta (rango de bloques o de resultado).
+const RANGE_LIMIT_RE =
+  /block range|range (is )?too|range (limit|exceed)|result size|response size|query returned more than|more than \d+ results|too many (results|logs)|exceed|too large|limit/i
+
+/** ¿Vale la pena reintentar con un tramo menor? Solo para errores de rango/límite del RPC. */
+export function isRangeLimitError(err: unknown): boolean {
+  const text = errorText(err)
+  if (THROTTLE_OR_NETWORK_RE.test(text)) return false
+  return RANGE_LIMIT_RE.test(text)
+}
+
 /**
- * Recorre DEPLOY_BLOCK..latest en tramos. Si getLogs falla, reduce el tramo a la
- * mitad y reintenta ese rango, hasta MIN_LOG_CHUNK; entonces propaga el error.
+ * Recorre DEPLOY_BLOCK..latest en tramos. Si getLogs falla por un límite de rango/tamaño del RPC,
+ * reduce el tramo a la mitad y reintenta ese rango, hasta MIN_LOG_CHUNK; entonces propaga el error.
+ * Cualquier otro error (429, red, timeouts) se propaga de inmediato.
  */
 async function scanLogs(
   client: ReadClient,
@@ -88,7 +113,7 @@ async function scanLogs(
       out.push(...logs)
       from = to + 1n
     } catch (err) {
-      if (size <= MIN_LOG_CHUNK) throw err
+      if (size <= MIN_LOG_CHUNK || !isRangeLimitError(err)) throw err
       size = size / 2n < MIN_LOG_CHUNK ? MIN_LOG_CHUNK : size / 2n
     }
   }
