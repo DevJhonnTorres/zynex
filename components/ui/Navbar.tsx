@@ -65,6 +65,7 @@ export function Navbar() {
           open ? 'max-h-[460px] border-t opacity-100' : 'max-h-0 opacity-0'
         }`}
         aria-hidden={!open}
+        inert={!open}
       >
         <nav className="flex flex-col" aria-label="Móvil">
           {NAV_LINKS.map(link => (

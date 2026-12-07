@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { NAV_LINKS } from '@/lib/nav'
 
 const colTitle = 'mb-5 text-[12px] uppercase tracking-[0.25em] text-[var(--label)]'
+const colText = 'block py-1.5 text-[15px] text-[var(--muted)]'
 const colLink =
   'block py-1.5 text-[15px] text-[var(--muted)] no-underline transition-colors duration-200 hover:text-[var(--ink)]'
 
@@ -34,15 +35,15 @@ export function Footer() {
 
           <div>
             <div className={colTitle}>Cómo funciona</div>
-            <span className={colLink}>Escrow en contrato</span>
-            <span className={colLink}>Pago por Nequi</span>
-            <span className={colLink}>Disputas con jurados</span>
+            <span className={colText}>Escrow en contrato</span>
+            <span className={colText}>Pago por Nequi</span>
+            <span className={colText}>Disputas con árbitro (2 de 3 votos)</span>
           </div>
 
           <div>
             <div className={colTitle}>Red</div>
-            <span className={colLink}>Base Sepolia (testnet)</span>
-            <span className={colLink}>Comisión 1%</span>
+            <span className={colText}>Base Sepolia (testnet)</span>
+            <span className={colText}>Comisión 1%</span>
           </div>
         </div>
 
