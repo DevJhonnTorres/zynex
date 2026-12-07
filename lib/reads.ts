@@ -42,25 +42,59 @@ export interface ReadClient {
 const adCreatedEvent = getAbiItem({ abi: MarketP2PAbi, name: 'AdCreated' })
 const orderOpenedEvent = getAbiItem({ abi: MarketP2PAbi, name: 'OrderOpened' })
 
+/** Tamaño mínimo de tramo al reducir por errores de rango/límite del RPC. */
+export const MIN_LOG_CHUNK = 500n
+export const MAX_CONCURRENT_READS = 8
+
+/**
+ * Recorre DEPLOY_BLOCK..latest en tramos. Si getLogs falla, reduce el tramo a la
+ * mitad y reintenta ese rango, hasta MIN_LOG_CHUNK; entonces propaga el error.
+ */
 async function scanLogs(
   client: ReadClient,
   event: unknown,
+  latest: bigint,
   args?: Record<string, unknown>,
 ): Promise<any[]> {
-  const latest = await client.getBlockNumber()
   const out: any[] = []
-  for (let from = DEPLOY_BLOCK; from <= latest; from += LOG_CHUNK) {
-    const to = from + LOG_CHUNK - 1n < latest ? from + LOG_CHUNK - 1n : latest
-    const logs = await client.getLogs({
-      address: MARKET_ADDRESS,
-      event,
-      args,
-      fromBlock: from,
-      toBlock: to,
-    })
-    out.push(...logs)
+  let size = LOG_CHUNK
+  let from = DEPLOY_BLOCK
+  while (from <= latest) {
+    const to = from + size - 1n < latest ? from + size - 1n : latest
+    try {
+      const logs = await client.getLogs({
+        address: MARKET_ADDRESS,
+        event,
+        args,
+        fromBlock: from,
+        toBlock: to,
+      })
+      out.push(...logs)
+      from = to + 1n
+    } catch (err) {
+      if (size <= MIN_LOG_CHUNK) throw err
+      size = size / 2n < MIN_LOG_CHUNK ? MIN_LOG_CHUNK : size / 2n
+    }
   }
   return out
+}
+
+/** Ejecuta `fn` sobre `items` con a lo sumo `limit` en vuelo; falla rápido (sin allSettled). */
+export async function mapLimit<T, R>(
+  items: T[],
+  limit: number,
+  fn: (item: T) => Promise<R>,
+): Promise<R[]> {
+  const results: R[] = new Array(items.length)
+  let next = 0
+  const worker = async () => {
+    while (next < items.length) {
+      const i = next++
+      results[i] = await fn(items[i])
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker))
+  return results
 }
 
 function uniq(ids: bigint[]): bigint[] {
@@ -82,13 +116,14 @@ async function readOrder(client: ReadClient, id: bigint): Promise<OrderView> {
 }
 
 async function adsByIds(client: ReadClient, ids: bigint[]): Promise<AdView[]> {
-  return Promise.all(ids.map(id => readAd(client, id)))
+  return mapLimit(ids, MAX_CONCURRENT_READS, id => readAd(client, id))
 }
 
 /** Anuncios activos con saldo disponible. Estado siempre desde `getAd`. */
 export async function fetchAds(client: ReadClient): Promise<AdView[]> {
   if (!isConfigured()) return []
-  const logs = await scanLogs(client, adCreatedEvent)
+  const latest = await client.getBlockNumber()
+  const logs = await scanLogs(client, adCreatedEvent, latest)
   const ads = await adsByIds(client, uniq(logs.map(l => l.args.adId as bigint)))
   return ads.filter(a => a.active && a.remaining > 0n)
 }
@@ -96,7 +131,8 @@ export async function fetchAds(client: ReadClient): Promise<AdView[]> {
 /** Todos los anuncios creados por `maker` (incluye cerrados/agotados). */
 export async function fetchAdsByMaker(client: ReadClient, maker: Address): Promise<AdView[]> {
   if (!isConfigured()) return []
-  const logs = await scanLogs(client, adCreatedEvent, { maker })
+  const latest = await client.getBlockNumber()
+  const logs = await scanLogs(client, adCreatedEvent, latest, { maker })
   return adsByIds(client, uniq(logs.map(l => l.args.adId as bigint)))
 }
 
@@ -107,13 +143,14 @@ export async function fetchOrder(client: ReadClient, id: bigint): Promise<OrderV
 /** Órdenes donde `account` es comprador o maker del anuncio. */
 export async function fetchOrdersFor(client: ReadClient, account: Address): Promise<OrderView[]> {
   if (!isConfigured()) return []
-  const buyerLogs = await scanLogs(client, orderOpenedEvent, { buyer: account })
-  const adLogs = await scanLogs(client, adCreatedEvent, { maker: account })
+  const latest = await client.getBlockNumber()
+  const buyerLogs = await scanLogs(client, orderOpenedEvent, latest, { buyer: account })
+  const adLogs = await scanLogs(client, adCreatedEvent, latest, { maker: account })
   const myAdIds = uniq(adLogs.map(l => l.args.adId as bigint))
   const makerLogs = myAdIds.length
-    ? await scanLogs(client, orderOpenedEvent, { adId: myAdIds })
+    ? await scanLogs(client, orderOpenedEvent, latest, { adId: myAdIds })
     : []
   const ids = uniq([...buyerLogs, ...makerLogs].map(l => l.args.orderId as bigint))
     .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
-  return Promise.all(ids.map(id => readOrder(client, id)))
+  return mapLimit(ids, MAX_CONCURRENT_READS, id => readOrder(client, id))
 }

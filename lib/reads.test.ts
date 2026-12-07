@@ -164,3 +164,68 @@ describe('fetchOrder', () => {
     expect(o.state).toBe('RELEASED')
   })
 })
+
+describe('fix round 1', () => {
+  it('calls getBlockNumber exactly once per fetchAds and per fetchOrdersFor', async () => {
+    const c = fakeClient({ latest: 25_099n })
+    await fetchAds(c)
+    expect(c.getBlockNumber).toHaveBeenCalledTimes(1)
+    const c2 = fakeClient({
+      latest: 25_099n,
+      adLogs: [{ adId: 7n, maker: ME, block: 120n }],
+      orderLogs: [{ orderId: 1n, adId: 7n, buyer: OTHER, block: 130n }],
+      orders: { '1': orderStruct({ adId: 7n, buyer: OTHER }) },
+    })
+    await fetchOrdersFor(c2, ME as `0x${string}`)
+    expect(c2.getBlockNumber).toHaveBeenCalledTimes(1)
+  })
+
+  it('shrinks the chunk on getLogs errors and still returns the right logs', async () => {
+    const c = fakeClient({
+      latest: 9_999n,
+      adLogs: [
+        { adId: 1n, maker: OTHER, block: 150n },
+        { adId: 2n, maker: OTHER, block: 5_000n },
+        { adId: 3n, maker: OTHER, block: 9_900n },
+      ],
+      ads: { '1': adStruct(), '2': adStruct(), '3': adStruct() },
+    })
+    const inner = c.getLogs.getMockImplementation()!
+    c.getLogs.mockImplementation(async (p: any) => {
+      if ((p.toBlock as bigint) - (p.fromBlock as bigint) + 1n > 4_000n) throw new Error('range too large')
+      return inner(p)
+    })
+    expect((await fetchAds(c)).map(a => a.id)).toEqual([1n, 2n, 3n])
+  })
+
+  it('throws once the 500-block floor is hit', async () => {
+    const c = fakeClient({ latest: 9_999n })
+    const sizes: bigint[] = []
+    c.getLogs.mockImplementation(async (p: any) => {
+      sizes.push((p.toBlock as bigint) - (p.fromBlock as bigint) + 1n)
+      throw new Error('boom')
+    })
+    await expect(fetchAds(c)).rejects.toThrow('boom')
+    expect(sizes[sizes.length - 1]).toBe(500n)
+  })
+
+  it('never runs more than 8 reads at once', async () => {
+    const ids = Array.from({ length: 30 }, (_, i) => BigInt(i + 1))
+    const ads = Object.fromEntries(ids.map(i => [String(i), adStruct()]))
+    const c = fakeClient({
+      latest: 500n,
+      adLogs: ids.map(adId => ({ adId, maker: OTHER, block: 150n })),
+      ads,
+    })
+    let inFlight = 0, max = 0
+    c.readContract.mockImplementation(async (p: any) => {
+      inFlight++; max = Math.max(max, inFlight)
+      await new Promise(r => setTimeout(r, 2))
+      inFlight--
+      return ads[String(p.args[0])]
+    })
+    expect(await fetchAds(c)).toHaveLength(30)
+    expect(max).toBeLessThanOrEqual(8)
+    expect(max).toBeGreaterThan(1)
+  })
+})
