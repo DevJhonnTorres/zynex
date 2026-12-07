@@ -71,7 +71,7 @@ export function DisputesList() {
   })
 
   if (!isConfigured()) {
-    return <Notice>La aplicación aún no está configurada: faltan las direcciones del contrato. Vuelve pronto.</Notice>
+    return <Notice>La aplicación aún no está configurada: faltan la dirección del mercado, la del módulo de disputas y el bloque de despliegue. Vuelve pronto.</Notice>
   }
   if (!address) return <Notice>Conecta tu wallet para ver tus disputas.</Notice>
   if (disputes.isLoading || arbiter.isLoading) {

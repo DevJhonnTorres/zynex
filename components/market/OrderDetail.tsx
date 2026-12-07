@@ -55,7 +55,7 @@ export function OrderDetail({ rawId }: { rawId: string }) {
       <Card>
         <p className="flex items-center gap-2 text-[15px]">
           <AlertIcon size={16} />
-          La aplicación aún no está configurada: faltan las direcciones del contrato. Vuelve pronto.
+          La aplicación aún no está configurada: faltan la dirección del mercado, la del módulo de disputas y el bloque de despliegue. Vuelve pronto.
         </p>
       </Card>
     )

@@ -4,6 +4,7 @@ import { Space_Grotesk, Inter } from 'next/font/google'
 import { Web3Provider } from '@/components/providers/Web3Provider'
 import { Navbar } from '@/components/ui/Navbar'
 import { Footer } from '@/components/ui/Footer'
+import { TestnetBanner } from '@/components/ui/TestnetBanner'
 import './globals.css'
 
 const spaceGrotesk = Space_Grotesk({
@@ -30,6 +31,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body className={`${spaceGrotesk.variable} ${inter.variable} ${geistMono.variable} antialiased`}>
         <Web3Provider>
           <div className="flex min-h-screen flex-col">
+            <TestnetBanner />
             <Navbar />
             <main className="flex-1">{children}</main>
             <Footer />
