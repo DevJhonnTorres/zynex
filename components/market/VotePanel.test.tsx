@@ -147,13 +147,46 @@ describe('VotePanel', () => {
     expect(screen.getByRole('button', { name: 'Resolver por plazo vencido' })).toBeDisabled()
   })
 
-  it('plazo vencido: habilitado exactamente a disputeStart + 7 días y llama a la escritura', async () => {
+  it('plazo vencido: habilitado exactamente a disputeStart + 7 días', () => {
     renderPanel(STRANGER, order(), START + WEEK)
-    const btn = screen.getByRole('button', { name: 'Resolver por plazo vencido' })
-    expect(btn).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Resolver por plazo vencido' })).toBeEnabled()
     expect(screen.getByText(/gana el vendedor/i)).toBeInTheDocument()
-    fireEvent.click(btn)
-    await waitFor(() => expect(write.resolveStaleDispute).toHaveBeenCalledWith(7n))
+  })
+
+  it('plazo vencido: el primer clic solo abre la confirmación y no escribe', () => {
+    renderPanel(STRANGER, order(), START + WEEK)
+    fireEvent.click(screen.getByRole('button', { name: 'Resolver por plazo vencido' }))
+    expect(write.resolveStaleDispute).not.toHaveBeenCalled()
+    expect(screen.getByText(/no se puede deshacer/i)).toBeInTheDocument()
+    expect(screen.getByText(/anula cualquier voto pendiente/i)).toBeInTheDocument()
+    expect(screen.getByText(/el monto vuelve al vendedor, sin comisión/i)).toBeInTheDocument()
+  })
+
+  it('plazo vencido: confirmar llama una sola vez con el id, aun con doble clic', async () => {
+    renderPanel(STRANGER, order(), START + WEEK)
+    fireEvent.click(screen.getByRole('button', { name: 'Resolver por plazo vencido' }))
+    const confirm = screen.getByRole('button', { name: 'Confirmar resolución por plazo vencido' })
+    fireEvent.click(confirm)
+    fireEvent.click(confirm)
+    await waitFor(() => expect(write.resolveStaleDispute).toHaveBeenCalledTimes(1))
+    expect(write.resolveStaleDispute).toHaveBeenCalledWith(7n)
+  })
+
+  it('plazo vencido: cancelar cierra el panel sin escribir', () => {
+    renderPanel(STRANGER, order(), START + WEEK)
+    fireEvent.click(screen.getByRole('button', { name: 'Resolver por plazo vencido' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }))
+    expect(write.resolveStaleDispute).not.toHaveBeenCalled()
+    expect(screen.queryByRole('button', { name: 'Confirmar resolución por plazo vencido' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Resolver por plazo vencido' })).toBeInTheDocument()
+  })
+
+  it('plazo vencido: el panel desaparece si la disputa se resuelve', () => {
+    const { rerender } = renderPanel(STRANGER, order(), START + WEEK)
+    fireEvent.click(screen.getByRole('button', { name: 'Resolver por plazo vencido' }))
+    setDispute({ resolved: true })
+    rerender(<VotePanel order={order()} account={STRANGER} now={START + WEEK} />)
+    expect(screen.queryByRole('button', { name: 'Confirmar resolución por plazo vencido' })).toBeNull()
   })
 
   it('plazo vencido: no se ofrece si la orden no está en disputa', () => {

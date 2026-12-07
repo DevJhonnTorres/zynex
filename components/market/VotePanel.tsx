@@ -1,5 +1,5 @@
 'use client'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import type { Address } from 'viem'
 import { AlertIcon, CheckCircleIcon } from '@primer/octicons-react'
 import { Button } from '@/components/ui/Button'
@@ -31,6 +31,8 @@ export function VotePanel({ order, account, now }: VotePanelProps) {
   const { wrongNetwork, pending } = write
   const { data, isLoading, isError } = useDispute(order.id, account as Address | undefined)
   const [confirming, setConfirming] = useState<Side | null>(null)
+  const [confirmStale, setConfirmStale] = useState(false)
+  const staleInFlight = useRef(false)
   const [notice, setNotice] = useState<Notice | null>(null)
 
   const staleAt = order.disputeStart + DISPUTE_TIMEOUT
@@ -47,6 +49,8 @@ export function VotePanel({ order, account, now }: VotePanelProps) {
   const isParty = Boolean(me) && (me === dispute.buyer.toLowerCase() || me === dispute.seller.toLowerCase())
   const canVote = open && registered && Boolean(me) && (isParty || isArbiter) && !hasVoted
   const active = confirming && canVote ? confirming : null
+  const staleOpen = order.state === 'DISPUTED' && !dispute.resolved
+  const activeStale = confirmStale && staleOpen && isStale(nowSec)
 
   function finish(res: WriteResult, okText: string) {
     setConfirming(null)
@@ -63,14 +67,22 @@ export function VotePanel({ order, account, now }: VotePanelProps) {
   }
 
   async function resolveStale() {
-    if (wrongNetwork || pending) return
+    if (wrongNetwork || pending || staleInFlight.current) return
     // Revalida con el reloj real justo antes de firmar.
     if (!isStale(now ?? Math.floor(Date.now() / 1000))) {
+      setConfirmStale(false)
       setNotice({ kind: 'error', text: 'El plazo de 7 días aún no se cumple' })
       return
     }
+    staleInFlight.current = true
     setNotice(null)
-    finish(await write.resolveStaleDispute(order.id), 'Disputa resuelta por plazo vencido.')
+    try {
+      const res = await write.resolveStaleDispute(order.id)
+      setConfirmStale(false)
+      finish(res, 'Disputa resuelta por plazo vencido.')
+    } finally {
+      staleInFlight.current = false
+    }
   }
 
   return (
@@ -162,15 +174,32 @@ export function VotePanel({ order, account, now }: VotePanelProps) {
             Al resolver por plazo vencido gana el vendedor (el creador del anuncio): el monto regresa a su anuncio, sin
             comisión. Cualquier cuenta puede ejecutarlo.
           </p>
-          <div>
-            <Button
-              variant="box"
-              onClick={() => void resolveStale()}
-              disabled={!isStale(nowSec) || wrongNetwork || pending || !account}
-            >
-              Resolver por plazo vencido
-            </Button>
-          </div>
+          {activeStale ? (
+            <div className="flex flex-col gap-3 border border-[var(--line)] p-4">
+              <p className="font-medium text-[14px]">¿Resolver la disputa por plazo vencido?</p>
+              <p className="text-[14px]">Esta acción no se puede deshacer.</p>
+              <p className="text-[14px]">Anula cualquier voto pendiente: aunque haya votos a favor del comprador, la disputa se cierra de inmediato.</p>
+              <p className="text-[14px]">Gana el vendedor (maker): el monto vuelve al vendedor, sin comisión.</p>
+              <div className="flex flex-wrap gap-3">
+                <Button onClick={() => void resolveStale()} disabled={wrongNetwork || pending}>
+                  {pending ? 'Resolviendo…' : 'Confirmar resolución por plazo vencido'}
+                </Button>
+                <Button variant="box" onClick={() => setConfirmStale(false)} disabled={pending}>
+                  Cancelar
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <div>
+              <Button
+                variant="box"
+                onClick={() => { setNotice(null); setConfirmStale(true) }}
+                disabled={!isStale(nowSec) || wrongNetwork || pending || !account}
+              >
+                Resolver por plazo vencido
+              </Button>
+            </div>
+          )}
         </div>
       )}
 
